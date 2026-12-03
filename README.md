@@ -13,7 +13,7 @@ It has a Dry run mode (inspects, never clicks Request indexing) and saves page s
 
 1. Open `chrome://extensions`, turn on **Developer mode**.
 2. **Load unpacked** → choose this folder.
-3. Click the extension icon: the side panel opens.
+3. Click the extension icon on a Search Console tab: the side panel opens. On any other tab the icon takes you to Search Console instead; the panel never opens on other sites.
 4. Reload any open Search Console tabs once.
 
 ## M0 test run (about 15 minutes, your real account)
@@ -52,14 +52,16 @@ Also confirmed on a real property: the success dialog reads "Indexing requested 
 
 ## M1: what is in it (2026-12-03)
 
-Side panel with a project switcher that follows the Search Console tab, a quota bar, and four tabs:
-- **Queue**: status chips (Queued, Retry later, Requested, Already indexed, Needs you), priority / "Do first" / retry / remove, ETA ("next run", "tomorrow"), plain-English fix hints for rejected URLs, **+ Add URLs** (full URLs or slugs, outside-property URLs flagged).
-- **Library**: sitemap bar (find automatically via robots.txt and common paths, or paste one; refresh), search by slug, `/blog/*` globs and `-exclude`, filters (New, Updated, Not in sitemap, Not queued), add selected or all matches to the queue.
-- **Activity**: every result per URL, CSV export.
-- **Settings**: daily limit and reset mode, schedule, delays, skip rules, per-property rules (new pages, changed pages: ask / auto / ignore, high-priority paths).
+Side panel (UI v2, see DESIGN.md §10) with a property switcher that follows the Search Console tab, an always-visible **Add to queue** field, a **Today** block (requests used, Submit, Preview), and three tabs plus a Settings screen:
+- **Queue**: status chips (Queued, Requested, On Google, Needs you), search and select mode with bulk actions, priority / "Send first" / retry / remove (all undoable), ETA ("next run", "tomorrow"), plain-English fix hints, "Check now" for requested URLs. Adding happens in the field at the top (full URLs or slugs, outside-property URLs flagged, Send first / Undo). Empty queue after the first sitemap import offers to queue everything or pick pages.
+- **Pages**: sitemap sources (find automatically via robots.txt and common paths, or paste one; refresh), pages grouped into collapsible sections by path, search by slug, `/blog/*` globs and `-exclude`, filters (Not queued, Not on Google, Unchecked, New, Changed, Not in sitemap), queue a selection or all matches.
+- **Activity**: every result per URL, search and filters, CSV export.
+- **Settings** (sliders button): per-property auto-run, limit and rules (new pages, changed pages: ask / auto / ignore, high-priority paths, slug address); defaults for all properties; start time; delays; skip rules; backups.
 
 Behaviour worth knowing:
-- First sitemap import fills the Library only. Pages added later go to the queue (per-property rule).
+- First sitemap import fills the page list only; the Queue tab then offers to queue them. Pages added later go to the queue (per-property rule).
+- Requested URLs are looked up again after 3 days (inspection only, no quota), at the end of each run or with "Check now". Found → On Google. Still missing after 14 days → Needs you with Google's reason.
+- The property menu shows every property's queue and quota, and can submit all ready properties in one go.
 - A project run stops at the daily limit, on Google's own "quota exceeded" (URL keeps its place, project waits), or after two silent post-click results (treated as quota). Sign-in, CAPTCHA, no-access and non-English stop the run and show a red banner.
 - If Request indexing was clicked but the outcome was never seen, the URL becomes **Needs you**. It is never retried automatically, and a 24-hour click ledger refuses repeats.
 - Daily auto-run via `chrome.alarms` (15-minute tick, catches up after sleep, up to 20 hours late). Chrome must be open.
@@ -100,8 +102,8 @@ Everything is in `chrome.storage.local` (survives panel closes, Chrome and compu
 node --test tests/*.test.js
 ```
 
-43 tests. `background.test.js`: single-URL flow with a fake `chrome` and scripted page states. `runner.test.js`: multi-URL project runs, quota stops, sitemap refresh, scheduler, crash recovery, weekly backup. `m1-libs.test.js` and `lib.test.js`: queue, library, slugs, discovery, quota maths. `persistence.test.js`: migrations and backup/restore.
+48 tests. `background.test.js`: single-URL flow with a fake `chrome` and scripted page states. `runner.test.js`: multi-URL project runs, quota stops, sitemap refresh, scheduler, crash recovery, weekly backup. `m1-libs.test.js` and `lib.test.js`: queue, library, slugs, discovery, quota maths. `persistence.test.js`: migrations and backup/restore.
 
-UI preview without loading the extension: serve the folder (`python3 -m http.server 8765 --bind 127.0.0.1`) and open `/tests/fixtures/panel-preview.html?state=full|running|blocked|empty|nosm&tab=queue|library|activity|settings`.
+UI preview without loading the extension: serve the folder (`python3 -m http.server 8765 --bind 127.0.0.1`) and open `/tests/fixtures/panel-preview.html?state=full|running|checking|blocked|usedup|empty|nosm|newprop|fresh|preview|two&tab=queue|library|activity`.
 
 `tests/fixtures/mock-gsc.html` is a hand-made stand-in used for a smoke test only. It is replaced by real captures after M0.

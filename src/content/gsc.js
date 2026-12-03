@@ -223,6 +223,16 @@
       pressKey(input, 'Enter');
       return { ok: true };
     }
+    if (action === 'markWorker') {
+      // Search Console rewrites the title as it navigates: keep ours in front
+      // so this background tab is recognisable and doesn't get closed by mistake.
+      const mark = 'GSC Auto Submit is working · leave this tab open';
+      const keep = () => { if (!document.title.startsWith(mark)) document.title = `${mark} · ${document.title}`; };
+      keep();
+      const t = document.querySelector('title');
+      if (t && !window.__gscMarked) { window.__gscMarked = true; new MutationObserver(keep).observe(t, { childList: true, characterData: true, subtree: true }); }
+      return { ok: true };
+    }
     return { ok: false, message: `Unknown action ${action}` };
   }
 

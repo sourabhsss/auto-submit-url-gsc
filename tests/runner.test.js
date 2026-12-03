@@ -240,3 +240,54 @@ test('weekly backup: off by default, written when on and due, not repeated withi
   assert.equal(decoded.app, 'gsc-auto-submit');
   assert.ok(decoded.data.projects[PK]);
 });
+
+test('after the queue is empty, requested URLs are looked up again: no clicks, no quota', async () => {
+  seed(10);
+  const D = 86400e3;
+  const now = Date.now();
+  const at = [now - 5 * D, now - 20 * D, now - 1 * D];
+  store[`queue:${PK}`] = Object.fromEntries(urls.map((u, i) => [u, { ...newItem(u, {}, i), status: 'requested', requestedAt: at[i] }]));
+  store[`library:${PK}`] = Object.fromEntries(urls.map((u) => [u, { url: u, source: 'sitemap' }]));
+  env.reason = 'Crawled - currently not indexed';
+  const run = await runProject();
+  assert.equal(run.result.stopReason, 'empty');
+  assert.deepEqual(env.clicks, []);
+  assert.equal(store[`quota:${PK}`]?.sent?.length || 0, 0);
+  assert.equal(q()[urls[0]].status, 'requested'); // 5 days: still waiting
+  assert.ok(q()[urls[0]].lastCheckedAt);
+  assert.match(q()[urls[0]].lastMessage, /Not on Google yet: Crawled/);
+  assert.equal(q()[urls[1]].status, 'needs'); // 20 days and still missing
+  assert.match(q()[urls[1]].lastMessage, /20 days ago and still not on Google/);
+  assert.equal(q()[urls[2]].lastCheckedAt, undefined); // too recent to look at
+  assert.equal(store[`library:${PK}`][urls[0]].google.indexed, false);
+  assert.equal(run.result.tally.recheck, 2);
+});
+
+test('"Check now" finds a requested URL on Google and records it on the page list', async () => {
+  seed(10);
+  const now = Date.now();
+  store[`queue:${PK}`] = { [urls[0]]: { ...newItem(urls[0]), status: 'requested', requestedAt: now - 86400e3 } };
+  store[`library:${PK}`] = { [urls[0]]: { url: urls[0], source: 'sitemap' } };
+  env.verdict = 'on_google';
+  env.reason = 'Page is indexed';
+  const run = await runProject({ type: 'recheck:project' });
+  assert.equal(run.result.stopReason, 'checked');
+  assert.deepEqual(env.clicks, []);
+  assert.equal(q()[urls[0]].status, 'indexed');
+  assert.equal(store[`library:${PK}`][urls[0]].google.indexed, true);
+  assert.equal(run.result.tally.nowIndexed, 1);
+  assert.equal(store.history.at(-1).kind, 'recheck');
+});
+
+test('a real run records Google\'s verdict on the page list', async () => {
+  seed(1);
+  store[`library:${PK}`] = { [urls[0]]: { url: urls[0], source: 'sitemap' } };
+  env.reason = 'Discovered - currently not indexed';
+  await runProject();
+  assert.deepEqual(store[`library:${PK}`][urls[0]].google && { indexed: store[`library:${PK}`][urls[0]].google.indexed, reason: store[`library:${PK}`][urls[0]].google.reason }, { indexed: false, reason: 'Discovered - currently not indexed' });
+});
+
+test('slug address follows the origin most sitemap URLs use', () => {
+  assert.equal(bg.dominantOrigin(['https://www.a.com/1', 'https://www.a.com/2', 'https://a.com/3', 'nope']), 'https://www.a.com');
+  assert.equal(bg.dominantOrigin([]), null);
+});

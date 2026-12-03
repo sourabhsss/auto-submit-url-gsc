@@ -32,7 +32,12 @@ export const RESULT_LABEL = {
   no_access: 'No access to property',
   non_english: 'Search Console is not in English',
   dry_run: 'Dry run',
+  recheck: 'Status checked',
 };
+
+export const RECHECK_AFTER_MS = 3 * DAY;   // first look a few days after the request
+export const GIVE_UP_AFTER_MS = 14 * DAY;  // still not on Google after this: tell the user
+export const RECHECK_MAX = 10;             // per run; inspection uses no quota but takes time
 
 export function newItem(url, { priority = 'normal', source = 'manual', pinned = false, note = '' } = {}, now = Date.now()) {
   return {
@@ -160,4 +165,37 @@ export function summarize(items) {
   for (const k of Object.keys(STATUS)) s[k] = 0;
   for (const i of items) s[i.status] = (s[i.status] || 0) + 1;
   return s;
+}
+
+/** What Google said about a page, in the short form kept on Library and Queue items. */
+export function googleStatus(result, now = Date.now()) {
+  if (!result?.google || !(result.google.verdict || result.google.reason)) return null;
+  const verdict = result.google.verdict || '';
+  const indexed = result.kind === 'already_indexed'
+    || (result.inspection ? /^on_google/.test(result.inspection) : /^URL is on Google/i.test(verdict));
+  return { indexed, verdict, reason: result.google.reason || '', at: now };
+}
+
+/** Requested items whose status is worth checking again, oldest look first. */
+export function dueForCheck(items, now = Date.now(), { minAge = RECHECK_AFTER_MS, max = RECHECK_MAX } = {}) {
+  return items
+    .filter((i) => i.status === 'requested' && i.requestedAt && now - i.requestedAt >= minAge && now - (i.lastCheckedAt || i.requestedAt) >= minAge)
+    .sort((a, b) => (a.lastCheckedAt || a.requestedAt) - (b.lastCheckedAt || b.requestedAt))
+    .slice(0, max);
+}
+
+/** Fold an inspect-only look at a Requested item into it. Never spends quota. */
+export function applyCheck(item, result, now = Date.now()) {
+  const g = googleStatus(result, now);
+  if (result.kind === 'not_in_property') {
+    return { ...item, status: 'needs', lastCheckedAt: now, lastResult: 'not_in_property', lastMessage: 'Google says this URL is not in the property.' };
+  }
+  if (!g) return item; // nothing learned (timeout, error): try again next run
+  const it = { ...item, google: { verdict: g.verdict, reason: g.reason }, lastCheckedAt: now };
+  if (g.indexed) return { ...it, status: 'indexed', indexedAt: now, lastResult: 'recheck', lastMessage: 'On Google now' };
+  const days = Math.round((now - (item.requestedAt || now)) / DAY);
+  if (now - (item.requestedAt || now) >= GIVE_UP_AFTER_MS) {
+    return { ...it, status: 'needs', lastResult: 'recheck', lastMessage: `Requested ${days} days ago and still not on Google${g.reason ? `: ${g.reason}` : ''}.` };
+  }
+  return { ...it, lastResult: 'recheck', lastMessage: `Not on Google yet${g.reason ? `: ${g.reason}` : ''}` };
 }

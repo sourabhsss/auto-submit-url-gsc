@@ -7,26 +7,25 @@
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
-  <header class="top">
-    <div class="row">
-      <span class="dot" id="liveDot" title="Matches the Search Console tab you are on"></span>
-      <select id="projectSelect" aria-label="Project"></select>
-      <button id="addProject" class="ghost" title="Add the property open in Search Console">+ Add</button>
-    </div>
+  <header class="appbar">
+    <button class="picker" id="picker" popovertarget="propMenu" title="Switch property"></button>
+    <button class="icon-btn" id="openSettings" title="Settings" aria-label="Settings"></button>
   </header>
+  <div class="menu" id="propMenu" popover aria-label="Properties"></div>
 
-  <div id="banners"></div>
-  <main id="status"></main>
+  <main class="content" id="main">
+    <div id="banners"></div>
+    <div id="top"></div>
+    <nav class="tabs" id="tabs" role="tablist">
+      <button role="tab" id="tab-queue" aria-controls="view" data-tab="queue">Queue</button>
+      <button role="tab" id="tab-library" aria-controls="view" data-tab="library">Pages</button>
+      <button role="tab" id="tab-activity" aria-controls="view" data-tab="activity">Activity</button>
+    </nav>
+    <section id="view" role="tabpanel"></section>
+  </main>
 
-  <nav class="tabs" id="tabs" role="tablist">
-    <button role="tab" data-tab="queue">Queue</button>
-    <button role="tab" data-tab="library">Library</button>
-    <button role="tab" data-tab="activity">Activity</button>
-    <button role="tab" data-tab="settings">Settings</button>
-  </nav>
-  <section id="view"></section>
-
-  <dialog id="dlg"></dialog>
+  <dialog class="dlg" id="dlg"></dialog>
+  <div class="snackbar" id="snack" role="status" aria-live="polite"></div>
   <script type="module" src="panel.js"></script>
 </body>
 </html>
