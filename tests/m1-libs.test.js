@@ -177,3 +177,25 @@ test('Google\'s own error dialog after a click is a known failure: retry later, 
   assert.equal(r.status, 'retry');
   assert.equal(r.nextTryAt, NOW + H);
 });
+
+test('status re-check: who is due, and what a look at Google changes', async () => {
+  const { dueForCheck, applyCheck, googleStatus } = await import('../src/lib/queue.js');
+  const D = 86400e3; const now = 100 * D;
+  const req = (u, requestedAt, extra = {}) => ({ ...newItem(u), status: 'requested', requestedAt, ...extra });
+  const items = [req('a', now - 5 * D), req('b', now - 1 * D), req('c', now - 9 * D, { lastCheckedAt: now - D }), req('d', now - 9 * D, { lastCheckedAt: now - 4 * D }), { ...newItem('e'), status: 'queued' }];
+  assert.deepEqual(dueForCheck(items, now).map((i) => i.url), ['a', 'd']);
+  assert.deepEqual(dueForCheck(items, now, { minAge: 0.5 * D }).map((i) => i.url), ['a', 'd', 'b', 'c']);
+
+  const seen = (inspection, reason) => ({ kind: 'dry_run', inspection, google: { verdict: 'v', reason } });
+  assert.equal(applyCheck(items[0], seen('on_google_issues', 'Page is indexed'), now).status, 'indexed');
+  const still = applyCheck(items[0], seen('not_on_google', 'Crawled'), now);
+  assert.equal(still.status, 'requested');
+  assert.equal(still.lastCheckedAt, now);
+  assert.equal(applyCheck(req('x', now - 15 * D), seen('not_on_google', 'Crawled'), now).status, 'needs');
+  assert.equal(applyCheck(items[0], { kind: 'timeout', message: 'slow' }, now), items[0]); // nothing learned
+  assert.equal(applyCheck(items[0], { kind: 'not_in_property' }, now).status, 'needs');
+
+  assert.equal(googleStatus({ kind: 'already_indexed', google: { verdict: 'URL is on Google', reason: '' } }, 1).indexed, true);
+  assert.equal(googleStatus({ kind: 'submitted', google: { verdict: 'URL is not on Google', reason: 'x' } }, 1).indexed, false);
+  assert.equal(googleStatus({ kind: 'error' }), null);
+});

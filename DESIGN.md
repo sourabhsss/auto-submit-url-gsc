@@ -43,6 +43,8 @@ Status: **v1, reviewed. See [PLAN.md](PLAN.md)**, which supersedes this file whe
 
 ## 3. UX
 
+> The side panel layout below is the original sketch. The current UI is described in **§10 UI v2**, which replaces §3.1 and the panel parts of §3.4–3.6.
+
 ### 3.1 Layout (side panel, ~360–420 px)
 
 ```
@@ -350,3 +352,87 @@ tests/fixtures/*.html      fake Search Console pages, one per dialog state
 5. English-only Search Console for v1: **yes**
 6. Updated indexed pages: **Ask** (suggestion card) · re-request cooldown **7 days**
 7. Page fingerprinting (for sites without `lastmod`): **off**; when on, High/pinned + Needs-fix only, ≤ 50/day
+
+---
+
+## 10. UI v2 (2026-12-03)
+
+### 10.1 What was wrong with v1
+- No hierarchy: every button had the same weight; the real run sat next to a "Dry run" checkbox and turned into a red "Confirm" on the second click.
+- Adding URLs was hidden in a dialog; Settings took a quarter of the tab bar; "Library" meant nothing to anyone.
+- Up to five buttons on every queue row; icons, chips and cards everywhere: it read as a generic template.
+- Layout broke in narrow side panels (fixed tile grids, rows that didn't wrap).
+
+### 10.2 Direction
+Visual system taken from bestsaaswebdesigns.com: warm paper background (`#f7f6f2`), ink text and primary buttons (`#171512`), coral / iris / mint accents, pill controls, hairline rules, mono uppercase eyebrow labels. The existing sans font stack is kept (no bundled fonts); mono labels use the system monospace font.
+
+The UI is **type-led**: status is a coloured mono word ("REQUESTED 3H AGO"), not an icon; sections are ruled groups with an eyebrow, not cards; icons only appear on four small controls (settings, back/close, refresh, export).
+
+### 10.3 Layout (top to bottom), prioritised for add → submit → review
+1. Header: property switcher (favicon, name, "DOMAIN PROPERTY"), settings toggle.
+2. Notices: a left-ruled block with a coloured label (Needs you, Changed pages, Run stopped early…). One or two pill actions.
+3. **Add to queue**: always-visible field. Enter adds; several lines add at once; slugs use the property's address; manual adds are high priority; Undo in the snackbar.
+4. **Today**: big "3/10" count, one slot per daily request (bar when the limit is over 30), one or two plain sentences, then **Submit N URLs** (ink pill) and **Preview** (outlined pill). Submit opens a dialog listing the exact URLs, numbered.
+5. Tabs: Queue · Sitemap · Activity (words with an ink underline). Settings is its own screen.
+6. Queue: filter chips with counts; groups Needs you / Up next (numbered 01, 02… in send order) / Later / Requested / On Google. A row expands in place to show Google's verdict, the fix hint and actions.
+7. Sitemap: sources with Success / Couldn't fetch, then search + chips + tick rows, with a floating ink bar "Queue N".
+8. Activity: grouped by day, status word, time, auto/manual; CSV export.
+
+### 10.4 Calls made in critique
+| Idea | Call |
+|---|---|
+| Copy Search Console's look | Dropped. It looked like a knock-off and invited confusion with Google; the site's own system is distinct |
+| Status tiles / icon per row | Replaced by chips with counts and coloured status words |
+| Cards around every block | Ruled groups and hairlines instead |
+| Two-click red confirm | Confirm dialog listing the URLs that will go out |
+| "Dry run" checkbox | "Preview" button |
+| Fixed four-column grid | Horizontally scrolling chips; everything wraps; checked at 300 px with no sideways scroll |
+| Dark mode | Kept, using the site's dark tokens |
+
+### 10.5 States, colour meaning and accessibility
+Colour always comes with a word, never alone.
+
+| Colour | Means | Used for |
+|---|---|---|
+| Ink | You / the next action | Primary button, **High** tag (filled), **First** tag (outlined), up-next numbers |
+| Iris | Waiting on Google | Requested, Working, run in progress |
+| Mint | Done | On Google, sitemap Success |
+| Amber | Will sort itself out / heads-up | Retry later, Changed pages, Run stopped early, Not in sitemap, Skipped |
+| Coral | Needs you | Needs-you rows and notices, Google's limit reached, failed runs. Never used for tags |
+
+States covered on the Today block: idle, nothing to submit, your limit used (button reads "No requests left today"), Google's limit hit (coral slots and the next try time), another property running, run in progress (progressbar plus live text), and the last run's outcome, including why it stopped (your limit, Google's quota, silent quota, CAPTCHA, signed out, no access, several failures, stopped by you, error).
+
+Checks (WCAG 2.2 AA), light and dark:
+- Text: every text colour is at least 4.5:1 on paper, panel and panel-2. The lowest is coral on panel-2 at 4.53. Dark mode uses dark text on coral (6.2:1), because white on coral was 3.1:1.
+- Control borders (fields, search, switch, empty quota slots) use `--field`: 3.3:1 or better against the background. Pills and chips with visible labels keep hairlines.
+- Disabled primary button: dashed outline with readable text, instead of a faded ink pill.
+- Focus: a 2px ink ring outside the control; light ring inside ink bars. Tabs use roving focus with Left/Right/Home/End.
+- Names: every settings control is labelled by its row; the add field has a live hint and `aria-invalid`; dialogs are labelled by their title; the quota slots have a text label; the property list marks the current one with `aria-current`.
+- Motion: animations off under `prefers-reduced-motion`; quota slots keep their colours in forced-colours mode.
+
+### 10.6 UX review fixes (2026-12-03)
+
+Critical and high items from the UX review, plus the long Pages list.
+
+- **Status loop.** A requested URL is looked up again in Search Console (inspect only: no click, no quota) once it is 3 days old and has not been looked at for 3 days, up to 10 per run. This happens at the end of every real run, once the requests are used up or the queue is empty. "Check now" on the Requested group does it on demand (anything requested 12+ hours ago). On Google → status On Google. Still missing after 14 days → Needs you with Google's reason. Every inspection result is also saved on the page's Library entry (`google: {indexed, verdict, reason, at}`), which feeds the Pages filters and the changed-pages prompt.
+- **Icon click never dead-ends.** On a Search Console tab it opens the panel. On any other tab it switches to an open Search Console tab, or opens the current property there. The panel itself is only ever enabled on Search Console tabs (changed again in 10.7).
+- **Slug address follows the sitemap** (the origin most of its URLs use, e.g. `www.`), unless you set one in Settings.
+- **First import.** Queue empty + sitemap loaded → "N pages found, M already on Google. Queue them all" or "Pick pages". Adding a property lands on the Queue tab.
+- **Priority.** Pasted URLs and picked pages go in at normal priority. The snackbar offers "Send first" and "Undo".
+- **Queue at scale.** Search plus Select mode (checkboxes, select all per group, bar with Send first / High / Queue again / Remove, all undoable) once the queue has more than 8 items. "Retry all" and "Request again" can be undone. A retry with a fix hint reads "I fixed it, retry".
+- **All properties.** The property menu shows queued, used/limit and "need you" for each property, and "Submit all ready properties" runs them one after another with a confirm.
+- **Settings.** No master "Daily runs" switch: turning a property on is enough. "Defaults for all properties" holds the default limit; the property row is just "Daily limit".
+- **Run and preview.** Running says it works in a background tab and to leave it open. Preview says how many it will look at ("Preview 3") and its findings appear under the last-run line (Would request / Would skip, with Google's reason).
+- **Pages tab** (was Sitemap). More than 40 pages → collapsible sections by first path segment (`/blog/`, `/docs/`), biggest first, with counts and "Select all" per section; small sections and top-level pages go in "Other pages". Searching shows a flat list of matches. New filters: Not on Google, Unchecked (only shown when they have pages).
+- **Smaller fixes.** The add hint is always visible; `/` jumps to the add field; new rows are scrolled to and briefly highlighted; Activity has search and filters (Requested, On Google, Problems, Status checks, Previews); the property open in Search Console is marked with a dot.
+
+### 10.7 Medium and low fixes (2026-12-03)
+
+- **Panel only on Search Console.** It's disabled on every other tab and closes when you leave Search Console. The icon on another tab takes you to Search Console instead of opening the panel there.
+- **Worker tab is labelled.** Its title starts "GSC Auto Submit is working · leave this tab open", kept in place while Search Console changes the title.
+- **Pages header.** Sitemap sources collapse to one line (count, last check, refresh, Manage). The full list opens on demand, or by itself when a sitemap fails.
+- **Add hint.** A short line when idle ("URLs or slugs, one per line"), the longer one while the field is focused.
+- **Honest Retry.** When the fix hint says retrying won't change anything (redirect, duplicate, 404, wrong property), the button is a quiet "Retry anyway". When a fix can help, it reads "I fixed it, retry".
+- **Scroll memory.** Each tab keeps its scroll position and open rows when you switch tabs.
+- **Notifications.** Fixed the icon path (notifications didn't show). Clicking one, or its "Open in Search Console" button, opens that property.
+- **What counts?** A link next to the count explains what uses a request and what is free.

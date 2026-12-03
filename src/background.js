@@ -7,7 +7,7 @@
 import { gscLinks, sleep, randomBetween, propertyLabel, parseGscLocation } from './lib/util.js';
 import * as S from './lib/storage.js';
 import { emptyQuotaState, quotaUsage, recordSuccess, recordQuotaHit } from './lib/quota.js';
-import { nextBatch, applyResult, newItem } from './lib/queue.js';
+import { nextBatch, applyResult, newItem, googleStatus, dueForCheck, applyCheck } from './lib/queue.js';
 import { mergeLibrary, applyChanges, changeSummary } from './lib/library.js';
 import { fetchSitemapTree } from './lib/sitemap.js';
 import { migrateData } from './lib/migrate.js';
@@ -194,6 +194,7 @@ async function inspectAndRequest(tabId, p) {
     return { kind: 'timeout', message: 'The "Inspect any URL" box never appeared. Check the property and account index.' };
   }
   if (OFFSITE[ready.hit]) return OFFSITE[ready.hit];
+  act(tabId, { action: 'markWorker' }).catch(() => {});
   if (ready.hit === 'no_access') return { kind: 'no_access' };
   if (ready.hit === 'wrong_account') {
     const got = parseGscLocation(ready.snap.href)?.authuser;
@@ -378,11 +379,27 @@ async function runOne(p) {
 
 const sget = (k, fb) => S.get(k, fb);
 
-async function notify(title, message) {
+async function notify(title, message, pk = null) {
   const settings = await S.getSettings();
   if (!settings.run.notify || !chrome.notifications?.create) return;
-  try { chrome.notifications.create({ type: 'basic', iconUrl: 'icons/icon128.png', title, message }); } catch { /* ignore */ }
+  // The id carries the property so a click can open it in Search Console.
+  const id = `gsc-run|${Date.now()}|${pk || ''}`;
+  try { chrome.notifications.create(id, { type: 'basic', iconUrl: 'icons/icon-128.png', title, message, buttons: pk ? [{ title: 'Open in Search Console' }] : [] }); } catch { /* ignore */ }
 }
+
+/** Notification click: open (or focus) the property in Search Console, where the panel lives. */
+async function openFromNotification(id) {
+  const pk = id.split('|').slice(2).join('|');
+  const project = pk ? (await sget(S.K.projects, {}))[pk] : null;
+  chrome.notifications.clear(id).catch?.(() => {});
+  const url = project ? gscLinks.overview(project.propertyId, project.authuser) : 'https://search.google.com/search-console';
+  const [open] = await chrome.tabs.query({ url: 'https://search.google.com/*' }).catch(() => []);
+  const tab = open ? await chrome.tabs.update(open.id, { active: true, url: project ? url : open.url }) : await chrome.tabs.create({ url });
+  if (tab?.windowId) chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  chrome.sidePanel?.open?.({ tabId: tab.id }).catch(() => {}); // allowed only if Chrome counts the click as a gesture
+}
+chrome.notifications?.onClicked?.addListener((id) => { if (id.startsWith('gsc-run|')) openFromNotification(id); });
+chrome.notifications?.onButtonClicked?.addListener((id) => { if (id.startsWith('gsc-run|')) openFromNotification(id); });
 
 /** Fetch the project's sitemaps and fold the result into Library and Queue. */
 async function refreshProject(pk) {
@@ -426,6 +443,8 @@ async function refreshProject(pk) {
     x.sitemaps = sitemaps;
     x.lastRefreshAt = now;
     x.lastmodUnreliable = m.lastmodUnreliable;
+    // Slugs are typed against the site's real address (www or not), unless you set one.
+    if (!x.hostCustom) x.host = dominantOrigin(Object.keys(m.library)) || x.host;
     x.pendingUpdates = [...new Set([...(x.pendingUpdates || []), ...applied.pendingUpdates])];
     if (first || m.added.length || m.updated.length || m.removed.length) x.lastChange = { at: now, summary, queued: applied.counts.queuedNew };
     return p;
@@ -433,9 +452,72 @@ async function refreshProject(pk) {
   return { ok: true, first, summary, added: m.added.length, updated: m.updated.length, removed: m.removed.length, queued: applied.counts.queuedNew, outside: m.outside };
 }
 
+/** The origin most sitemap URLs use, e.g. "https://www.example.com". */
+export function dominantOrigin(urls) {
+  const n = new Map();
+  for (const u of urls) { try { const o = new URL(u).origin; n.set(o, (n.get(o) || 0) + 1); } catch { /* skip */ } }
+  let best = null;
+  for (const [o, c] of n) if (!best || c > best[1]) best = [o, c];
+  return best?.[0] || null;
+}
+
 const patchItem = (pk, url, fn) => S.update(S.K.queue(pk), (q) => { if (q[url]) q[url] = fn(q[url]); return q; }, {});
 
-async function runProject(pk, { trigger = 'manual', dryRun = false } = {}) {
+/** Keep what Google said about a page on its Library entry (feeds the Pages tab). */
+async function noteGoogle(pk, url, result) {
+  const g = googleStatus(result);
+  if (!g) return;
+  await S.update(S.K.library(pk), (lib) => { if (lib[url]) lib[url] = { ...lib[url], google: g }; return lib; }, {});
+}
+
+const BLOCKERS = ['signed_out', 'captcha', 'no_access', 'non_english'];
+
+/**
+ * Look again at URLs we requested a while ago: inspect only, never click, no
+ * quota. Indexed ones are marked done; ones still missing after two weeks go
+ * to Needs you with Google's reason. Returns a stop reason or null.
+ */
+async function recheckRequested(pk, project, settings, { force = false } = {}) {
+  const queue = await sget(S.K.queue(pk), {});
+  const due = dueForCheck(Object.values(queue), Date.now(), force ? { minAge: 12 * 3600e3 } : undefined);
+  let errorsInRow = 0;
+  for (let n = 0; n < due.length; n++) {
+    const item = due[n];
+    if (ctl.abort) throw new Error('stopped');
+    run.current = item.url;
+    run.steps = [];
+    run.checking = true;
+    await step(`Checking ${item.url}`);
+    let result;
+    try {
+      result = await flow({ propertyId: project.propertyId, authuser: project.authuser, url: item.url, dryRun: true, skipIndexed: false, skipRedirects: false, mode: settings.run.mode, keepOpen: false });
+    } catch (e) {
+      if (e.message === 'stopped') throw e;
+      result = { kind: 'error', message: e.message };
+    }
+    if (BLOCKERS.includes(result.kind)) return result.kind;
+    const now = Date.now();
+    const next = applyCheck(item, result, now);
+    if (next !== item) {
+      await patchItem(pk, item.url, (i) => (i.status === 'requested' ? applyCheck(i, result, now) : i));
+      await noteGoogle(pk, item.url, result);
+      run.tally.recheck = (run.tally.recheck || 0) + 1;
+      if (next.status === 'indexed') run.tally.nowIndexed = (run.tally.nowIndexed || 0) + 1;
+      errorsInRow = 0;
+    } else errorsInRow++;
+    await S.addHistory({ at: now, pk, url: item.url, kind: next !== item ? 'recheck' : result.kind, message: next !== item ? next.lastMessage : (result.message || 'Could not read the status'), trigger: run.trigger, dryRun: false, reason: result.google?.reason || '' });
+    if (errorsInRow >= settings.run.maxConsecutiveErrors) return null;
+    if (n < due.length - 1) {
+      await step('Pausing between URLs');
+      const end = Date.now() + randomBetween(settings.run.minDelaySec, settings.run.maxDelaySec) * 1000;
+      while (Date.now() < end) { if (ctl.abort) throw new Error('stopped'); await persist(); await sleep(Math.min(1000, end - Date.now())); }
+    }
+  }
+  run.checking = false;
+  return null;
+}
+
+async function runProject(pk, { trigger = 'manual', dryRun = false, checkOnly = false } = {}) {
   await startup;
   if (ctl) return { ok: false, error: 'A run is already in progress' };
   ctl = { abort: false };
@@ -445,7 +527,7 @@ async function runProject(pk, { trigger = 'manual', dryRun = false } = {}) {
   if (!project) { ctl = null; return { ok: false, error: 'Unknown project' }; }
 
   run = {
-    id: Date.now(), kind: 'project', status: 'running', pk, trigger, dryRun,
+    id: Date.now(), kind: 'project', status: 'running', pk, trigger, dryRun, checkOnly,
     params: { propertyId: project.propertyId, authuser: project.authuser, dryRun },
     startedAt: Date.now(), steps: [], stage: 'starting', captureCount: 0, result: null,
     done: 0, current: null, tally: {},
@@ -462,13 +544,13 @@ async function runProject(pk, { trigger = 'manual', dryRun = false } = {}) {
   const maxItems = dryRun ? 3 : Infinity;
 
   try {
-    if (settings.run.refreshSitemaps && project.sitemaps?.length && !dryRun) {
+    if (settings.run.refreshSitemaps && project.sitemaps?.length && !dryRun && !checkOnly) {
       await step('Checking the sitemap for changes');
       const r = await refreshProject(pk).catch((e) => ({ ok: false, error: e.message }));
       if (!r.ok) await step(`Sitemap check skipped: ${r.error}`);
     }
 
-    while (attempted.size < maxItems) {
+    while (!checkOnly && attempted.size < maxItems) {
       if (ctl.abort) throw new Error('stopped');
       const qstate = await sget(S.K.quota(scope), emptyQuotaState());
       const usage = quotaUsage(qstate, cfgQ, Date.now());
@@ -511,6 +593,7 @@ async function runProject(pk, { trigger = 'manual', dryRun = false } = {}) {
       run.tally[result.kind] = (run.tally[result.kind] || 0) + 1;
       const now = Date.now();
       await S.addHistory({ at: now, pk, url: item.url, kind: result.kind, message: result.message || '', trigger, dryRun, reason: result.google?.reason || '' });
+      await noteGoogle(pk, item.url, result);
 
       if (!dryRun) {
         await patchItem(pk, item.url, (i) => applyResult(i, result, now));
@@ -535,11 +618,20 @@ async function runProject(pk, { trigger = 'manual', dryRun = false } = {}) {
       if (['captcha', 'no_access', 'non_english'].includes(result.kind)) { stopReason = result.kind; break; }
       if (errorsInRow >= settings.run.maxConsecutiveErrors) { stopReason = 'errors'; break; }
       if (attempted.size >= maxItems) break;
+      if (!nextBatch(Object.values(await sget(S.K.queue(pk), {})).filter((i) => !attempted.has(i.url)), 1, Date.now()).length) { stopReason = 'empty'; break; }
 
       await step('Pausing between URLs');
       const wait = randomBetween(settings.run.minDelaySec, settings.run.maxDelaySec) * 1000;
       const end = Date.now() + wait;
       while (Date.now() < end) { if (ctl.abort) throw new Error('stopped'); await persist(); await sleep(Math.min(1000, end - Date.now())); }
+    }
+
+    // Requests used up (or nothing left): spend the rest of the run on looking
+    // at what we requested earlier. Inspection costs no quota.
+    if (!dryRun && (checkOnly || ['empty', 'quota', 'quota_hit', 'quota_silent'].includes(stopReason))) {
+      const blocked = await recheckRequested(pk, project, settings, { force: checkOnly });
+      if (blocked) stopReason = blocked;
+      else if (checkOnly) stopReason = 'checked';
     }
 
     const needsYou = { signed_out: 'Sign in to Google, then run again.', captcha: 'Google showed a CAPTCHA. Open Search Console, solve it, then run again.', no_access: 'This account cannot open the property.', non_english: 'Set Search Console to English.', errors: 'Several URLs failed in a row. Check the Activity tab.' };
@@ -555,7 +647,7 @@ async function runProject(pk, { trigger = 'manual', dryRun = false } = {}) {
     await step(`Finished: ${stopReason}`);
     if (!dryRun && run.done) {
       const sent = run.tally.submitted || 0;
-      await notify(`${propertyLabel(project.propertyId)}: ${sent} URL${sent === 1 ? '' : 's'} requested`, needsYou[stopReason] || (stopReason === 'quota' || stopReason === 'quota_hit' || stopReason === 'quota_silent' ? 'Daily limit reached. The rest will go out next time.' : 'Done.'));
+      await notify(`${propertyLabel(project.propertyId)}: ${sent} URL${sent === 1 ? '' : 's'} requested`, needsYou[stopReason] || (stopReason === 'quota' || stopReason === 'quota_hit' || stopReason === 'quota_silent' ? 'Daily limit reached. The rest will go out next time.' : 'Done.') + (run.tally.nowIndexed ? ` ${run.tally.nowIndexed} earlier request${run.tally.nowIndexed === 1 ? ' is' : 's are'} on Google now.` : ''), pk);
     }
   } catch (e) {
     const stopped = e.message === 'stopped';
@@ -565,6 +657,7 @@ async function runProject(pk, { trigger = 'manual', dryRun = false } = {}) {
   } finally {
     ctl = null;
     run.current = null;
+    run.checking = false;
     await persist();
   }
   return { ok: true, stopReason: run.result?.stopReason };
@@ -712,6 +805,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (ctl) { sendResponse({ ok: false, error: 'A run is already in progress' }); return false; }
     runProject(msg.pk, { trigger: 'manual', dryRun: !!msg.dryRun });
     sendResponse({ ok: true });
+  } else if (msg?.type === 'recheck:project') {
+    if (ctl) { sendResponse({ ok: false, error: 'A run is already in progress' }); return false; }
+    runProject(msg.pk, { trigger: 'manual', checkOnly: true });
+    sendResponse({ ok: true });
   } else if (msg?.type === 'run:all') {
     if (ctl) { sendResponse({ ok: false, error: 'A run is already in progress' }); return false; }
     runAll('manual', !!msg.dryRun);
@@ -732,10 +829,34 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return false;
 });
 
-chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => {});
+// The panel lives only on Search Console tabs. Clicking the icon anywhere else
+// takes you to Search Console (an open tab if there is one) instead.
+chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: false }).catch(() => {});
+chrome.action?.onClicked?.addListener((tab) => {
+  if (!tab?.id) return;
+  if (isGsc(tab.url)) {
+    // open() only works inside the click, so nothing is awaited before it.
+    chrome.sidePanel.setOptions({ tabId: tab.id, path: 'src/panel/panel.html', enabled: true }).catch(() => {});
+    chrome.sidePanel.open({ tabId: tab.id }).catch(() => {});
+    return;
+  }
+  goToSearchConsole(tab).catch(() => {});
+});
 
-// The side panel is global in Chrome unless limited per tab. Show it only on
-// Search Console tabs so it closes when you move to any other tab.
+async function goToSearchConsole(from) {
+  const tabs = await chrome.tabs.query({ url: 'https://search.google.com/search-console*' });
+  const mine = tabs.find((t) => t.windowId === from.windowId) || tabs[0];
+  if (mine) {
+    await chrome.tabs.update(mine.id, { active: true });
+    if (mine.windowId !== from.windowId) await chrome.windows.update(mine.windowId, { focused: true });
+    return;
+  }
+  const projects = await sget(S.K.projects, {});
+  const ui = (await chrome.storage.local.get('ui')).ui || {};
+  const p = projects[ui.pk] || Object.values(projects)[0];
+  await chrome.tabs.create({ url: p ? gscLinks.overview(p.propertyId, p.authuser) : 'https://search.google.com/search-console', windowId: from.windowId, index: from.index + 1 });
+}
+
 const isGsc = (url) => /^https:\/\/search\.google\.com\//.test(url || '');
 async function syncPanel(tabId, url) {
   try {

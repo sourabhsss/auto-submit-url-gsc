@@ -12,7 +12,8 @@
     "tabs",
     "scripting",
     "sidePanel",
-    "notifications"
+    "notifications",
+    "favicon"
   ],
   "host_permissions": [
     "https://search.google.com/*"

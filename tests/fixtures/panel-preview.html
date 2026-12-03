@@ -9,7 +9,7 @@
 <body>
 <script>
 // Dev-only preview of the side panel outside Chrome's extension runtime.
-// A stub `chrome` object feeds it sample data. ?state=running|done|interrupted|empty
+// A stub `chrome` object feeds it sample data. ?state=full|running|checking|blocked|usedup|empty|nosm|newprop|fresh|preview|two
 const state = new URLSearchParams(location.search).get('state') || 'full';
 const tab = new URLSearchParams(location.search).get('tab');
 const now = Date.now(), H = 3600e3, D = 24 * H;
@@ -19,39 +19,55 @@ const queue = Object.fromEntries([
   mk('/pricing', { priority: 'high', pinned: true }), mk('/blog/launch', { priority: 'high', note: 'New in sitemap' }), mk('/blog/tips'), mk('/about'),
   mk('/contact', { status: 'retry', attempts: 1, nextTryAt: now + 40 * 60000, lastResult: 'timeout', lastMessage: 'Timed out' }),
   mk('/docs/api', { status: 'requested', requestedAt: now - 3 * H }), mk('/docs/start', { status: 'requested', requestedAt: now - 9 * D, updatedSinceRequest: true }),
+  mk('/docs/install', { status: 'requested', requestedAt: now - 6 * D, lastCheckedAt: now - 2 * D, lastResult: 'recheck', lastMessage: 'Not on Google yet: Discovered – currently not indexed' }),
+  mk('/guides/setup', { status: 'indexed', indexedAt: now - D, lastResult: 'recheck', lastMessage: 'On Google now' }),
   mk('/old-home', { status: 'indexed', google: { reason: 'Page is indexed' } }),
   mk('/draft', { status: 'needs', lastResult: 'rejected', lastMessage: 'Indexing request rejected', google: { reason: "Excluded by 'noindex' tag" } }),
   mk('/moved', { status: 'needs', lastResult: 'skipped', lastMessage: 'Skipped: Page with redirect', google: { reason: 'Page with redirect' } }),
 ].map((i) => [i.url, i]));
-const library = Object.fromEntries([...Object.values(queue).map((i) => i.url), ...Array.from({ length: 40 }, (_, i) => `https://example.com/blog/post-${i}`)]
-  .map((u, i) => [u, { url: u, source: 'sitemap', sitemap: 'https://example.com/sitemap.xml', lastmod: '2026-11-' + String(10 + (i % 18)), inSitemap: i !== 3, addedAt: now - (i < 5 ? D : 30 * D) }]));
+const extra = [...Array.from({ length: 40 }, (_, i) => `/blog/post-${i}`), ...Array.from({ length: 24 }, (_, i) => `/docs/page-${i}`), ...Array.from({ length: 12 }, (_, i) => `/guides/guide-${i}`),
+  '/blog', '/careers', '/legal/terms', '/legal/privacy', '/team', '/changelog'].map((u) => 'https://example.com' + u);
+const library = Object.fromEntries([...Object.values(queue).map((i) => i.url), ...extra]
+  .map((u, i) => [u, { url: u, source: 'sitemap', sitemap: 'https://example.com/sitemap.xml', lastmod: '2026-11-' + String(10 + (i % 18)), inSitemap: i !== 3, addedAt: now - (i < 5 ? D : 30 * D),
+    google: i % 7 === 0 ? { indexed: true, verdict: 'URL is on Google', reason: 'Page is indexed', at: now - 2 * D } : i % 7 === 1 ? { indexed: false, verdict: 'URL is not on Google', reason: 'Crawled – currently not indexed', at: now - 2 * D } : null }]));
 const project = { propertyId: 'sc-domain:example.com', authuser: 0, host: 'https://example.com', autoRunOn: true, dailyCap: 0,
   sitemaps: state === 'nosm' ? [] : [{ url: 'https://example.com/sitemap.xml', status: 'ok', count: 50, via: 'robots.txt' }],
   rules: { newToQueue: true, newPriority: 'normal', patterns: [{ pattern: '/blog/*', priority: 'high' }], updated: 'ask' },
   lastRefreshAt: now - 2 * H, lastChange: { at: now - 2 * H, summary: '+2 new · 1 updated' }, pendingUpdates: state === 'full' ? ['https://example.com/old-home', 'https://example.com/docs/start'] : [], lastmodUnreliable: false };
 const data = {
   ui: { pk: PK, tab: tab || 'queue' },
-  projects: state === 'empty' ? {} : { [PK]: project },
-  ['queue:' + PK]: state === 'empty' ? {} : queue, ['library:' + PK]: state === 'empty' || state === 'nosm' ? {} : library,
-  ['quota:' + PK]: { sent: [now - 20 * H, now - 5 * H, now - 3 * H], hits: [], blockedUntil: state === 'blocked' ? now + 7 * H : 0 },
+  projects: state === 'empty' ? {} : state === 'two' ? { [PK]: project, '0|sc-domain:example.net': { ...project, propertyId: 'sc-domain:example.net', host: 'https://example.net', autoRunOn: false, pendingUpdates: [] } } : { [PK]: project },
+  'queue:0|sc-domain:example.net': { 'https://example.net/a': { ...mk('/a'), url: 'https://example.net/a' }, 'https://example.net/b': { ...mk('/b'), url: 'https://example.net/b' } },
+  ['queue:' + PK]: state === 'empty' || state === 'fresh' ? {} : queue, ['library:' + PK]: state === 'empty' || state === 'nosm' ? {} : library,
+  ['quota:' + PK]: { sent: state === 'usedup' ? Array.from({ length: 10 }, (_, i) => now - (20 - i) * H) : [now - 20 * H, now - 5 * H, now - 3 * H], hits: [], blockedUntil: state === 'blocked' ? now + 7 * H : 0 },
   history: state === 'empty' ? [] : [
     { at: now - 3 * H, pk: PK, url: 'https://example.com/docs/api', kind: 'submitted', message: 'Indexing requested', trigger: 'schedule' },
     { at: now - 3 * H - 60000, pk: PK, url: 'https://example.com/draft', kind: 'rejected', message: 'Indexing request rejected', trigger: 'schedule' },
-    { at: now - 2 * D, pk: PK, url: 'https://example.com/old-home', kind: 'already_indexed', message: 'Page is indexed', trigger: 'manual' }],
+    { at: now - 2 * D, pk: PK, url: 'https://example.com/old-home', kind: 'already_indexed', message: 'Page is indexed', trigger: 'manual' },
+    { at: now - D, pk: PK, url: 'https://example.com/guides/setup', kind: 'recheck', message: 'On Google now', trigger: 'schedule' },
+    { at: now - 2 * D, pk: PK, url: 'https://example.com/docs/install', kind: 'recheck', message: 'Not on Google yet: Discovered – currently not indexed', trigger: 'schedule', reason: 'Discovered – currently not indexed' },
+    ...(state === 'preview' ? [
+      { at: now - 50000, pk: PK, url: 'https://example.com/pricing', kind: 'dry_run', dryRun: true, message: 'Dry run: a real run would request indexing', reason: 'URL is unknown to Google', trigger: 'manual' },
+      { at: now - 30000, pk: PK, url: 'https://example.com/blog/launch', kind: 'dry_run', dryRun: true, message: 'Dry run: a real run would skip it (already on Google; no quota used)', reason: 'Page is indexed', trigger: 'manual' },
+      { at: now - 10000, pk: PK, url: 'https://example.com/blog/tips', kind: 'dry_run', dryRun: true, message: 'Dry run: a real run would request indexing', reason: 'Crawled – currently not indexed', trigger: 'manual' }] : [])],
   attention: state === 'blocked' ? { [PK]: { kind: 'captcha', message: 'Google showed a CAPTCHA. Open Search Console, solve it, then run again.', at: now } } : {},
-  run: state === 'running' ? { kind: 'project', pk: PK, status: 'running', heartbeatAt: now + 1e9, startedAt: now - 60000, done: 2, current: 'https://example.com/blog/tips', stage: 'Waiting for inspection result', steps: [], dryRun: false }
-    : state === 'empty' ? null : { kind: 'project', pk: PK, status: 'done', heartbeatAt: now - 3 * H, startedAt: now - 3 * H, result: { kind: 'project_done', stopReason: 'quota', tally: { submitted: 3, already_indexed: 1, rejected: 1 } } },
+  run: state === 'running' || state === 'checking' ? { kind: 'project', pk: PK, status: 'running', heartbeatAt: now + 1e9, startedAt: now - 60000, done: 2, current: 'https://example.com/blog/tips', stage: 'Waiting for inspection result', steps: [], dryRun: false, checkOnly: state === 'checking', tally: { recheck: 1 } }
+    : state === 'preview' ? { kind: 'project', pk: PK, status: 'done', dryRun: true, heartbeatAt: now, startedAt: now - 60000, result: { kind: 'project_done', stopReason: 'empty', tally: { dry_run: 3 } } }
+    : state === 'empty' ? null : { kind: 'project', pk: PK, status: 'done', heartbeatAt: now - 3 * H, startedAt: now - 3 * H, result: { kind: 'project_done', stopReason: state === 'blocked' ? 'quota_hit' : 'quota', tally: { submitted: 3, already_indexed: 1, rejected: 1 } } },
   scheduler: {},
 };
+const listeners = [];
+const changed = () => setTimeout(() => listeners.forEach((f) => f({}, 'local')), 0);
 window.chrome = {
   storage: {
-    local: { get: async (k) => ({ [k]: structuredClone(data[k]) }), set: async (o) => Object.assign(data, structuredClone(o)), remove: async (k) => [].concat(k).forEach((x) => delete data[x]) },
-    onChanged: { addListener() {} },
+    local: { get: async (k) => (k == null ? structuredClone(data) : { [k]: structuredClone(data[k]) }), set: async (o) => { Object.assign(data, structuredClone(o)); changed(); }, remove: async (k) => { [].concat(k).forEach((x) => delete data[x]); changed(); } },
+    onChanged: { addListener(f) { listeners.push(f); } },
   },
   tabs: {
-    query: async () => [{ id: 1, url: 'https://search.google.com/u/0/search-console?resource_id=sc-domain%3Aexample.com' }],
+    query: async () => [{ id: 1, url: 'https://search.google.com/u/0/search-console?resource_id=' + encodeURIComponent(state === 'newprop' ? 'https://blog.example.org/' : 'sc-domain:example.com') }],
     onActivated: { addListener() {} },
     onUpdated: { addListener() {} },
+    create: async (o) => console.log('open tab', o.url),
   },
   runtime: { sendMessage: async (m) => { console.log('message', m); return { ok: true }; }, getURL: (p) => p },
   permissions: { contains: async () => true, request: async () => true },
