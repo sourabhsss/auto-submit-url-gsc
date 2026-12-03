@@ -51,11 +51,11 @@ SubmitURL isn't affiliated with or endorsed by Google. Google Search Console is 
 
 **Graphics** (all in this folder):
 - Icon 128×128: `icons/icon-128.png`
-- Screenshots 1280×800 (5): `store/screens/1-queue.png`, `2-running.png`, `3-pages.png`, `4-activity.png`, `5-preview.png`
+- Screenshots 1280×800 (5): `store/screens/1-queue.png`, `2-submit.png`, `3-track.png`, `4-sitemap.png`, `5-preview.png`
 - Small promo tile 440×280: `store/promo-small-440x280.png`
 - Marquee promo 1400×560 (optional): `store/promo-marquee-1400x560.png`
 
-Screenshot captions, if asked: use each slide's own headline.
+Screenshot captions, if asked: Queue, Submit, Track, Sitemap, Preview. Slide sources are `assets.html` (screenshots) and `promo.html` (tiles).
 
 ## Privacy practices tab
 

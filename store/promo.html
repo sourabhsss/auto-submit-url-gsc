@@ -1,17 +1,31 @@
 <!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
 <style>
-html,body{margin:0;overflow:hidden}
-body{background:linear-gradient(180deg,#f7f6f2 25%,#f4e3d7);font-family:Archivo,system-ui,sans-serif;color:#171512;display:grid;place-content:center;justify-items:center;text-align:center;box-sizing:border-box}
-img{border-radius:22%}
-h1{margin:0;font-weight:800;font-stretch:112%;letter-spacing:-.045em;line-height:.98}
+*{box-sizing:border-box}html,body{margin:0;overflow:hidden}
+body{background:#f7f6f2;font-family:Archivo,system-ui,sans-serif;color:#171512;position:relative}
+.ring{position:absolute;border-radius:50%;border:calc(var(--u)*30) solid rgba(201,49,15,.055)}
+h1{position:absolute;margin:0;font-weight:800;font-stretch:112%;letter-spacing:-.05em;line-height:.98}
 h1 em{font-style:normal;color:#c9310f}
-p{margin:0;color:#5f5c53}
-</style></head><body>
-<img id="i" src="/icons/icon-128.png"><h1 id="h"></h1><p id="p"></p>
+.pill{position:absolute;background:#c9310f;color:#fff;font-weight:600;border-radius:40px;white-space:nowrap}
+.mark{position:absolute;border-radius:22%}
+.win{position:absolute;background:#ebe8e0;border-radius:calc(var(--u)*10) calc(var(--u)*10) 0 0;overflow:hidden}
+.win i{position:absolute;background:#dcd9d0;border-radius:99px}
+.panel{position:absolute;background:#fff;box-shadow:0 20px 50px -18px rgba(23,21,18,.35),0 0 0 1px rgba(23,21,18,.1);overflow:hidden}
+.panel iframe{border:0;width:440px;height:760px;display:block;transform-origin:0 0}
+</style></head><body><div id="r"></div>
 <script>
-const q=new URLSearchParams(location.search),s=+q.get('s');
-document.body.style.cssText+=`width:${q.get('w')}px;height:${q.get('hh')}px;gap:${14*s}px`;
-i.style.width=i.style.height=64*s+'px';h.style.fontSize=34*s+'px';p.style.fontSize=15*s+'px';
-h.innerHTML='Submit URLs to Google<br><em>on autopilot.</em>';p.textContent='Free Chrome extension for Search Console';
+const q=new URLSearchParams(location.search),W=+q.get('w'),H=+q.get('h'),big=W>800,u=big?1:.5;
+document.body.style.cssText+=`width:${W}px;height:${H}px;--u:${u}`;
+const frame=(x,y,w,h,pw,py,sc)=>`<div class="win" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><i style="left:${w*.04}px;top:${h*.13}px;width:${w*.42}px;height:${h*.1}px"></i><img src="/icons/icon-128.png" class="mark" style="left:${w*.6}px;top:${h*.12}px;width:${h*.1}px"><i style="right:${w*.04}px;top:${h*.12}px;width:${h*.1}px;height:${h*.1}px"></i></div><div class="panel" style="left:${x+w*.12}px;top:${y+py}px;width:${pw}px;height:${H-y-py+20}px"><iframe src="/tests/fixtures/panel-preview.html?state=full" style="transform:scale(${sc})"></iframe></div>`;
+document.getElementById('r').innerHTML = big
+ ? `<div class="ring" style="left:-160px;top:300px;width:420px;height:420px"></div><div class="ring" style="right:560px;top:-210px;width:420px;height:420px"></div>
+    <img src="/icons/icon-128.png" class="mark" style="left:80px;top:64px;width:76px"><h1 style="left:80px;top:176px;font-size:64px">Submit URLs to Google<br><em>on autopilot.</em></h1>
+    <p style="position:absolute;left:84px;top:370px;margin:0;font-size:30px;font-weight:500;letter-spacing:-.015em;color:#34322d">Ten requests a day, sent for you</p>
+    <span class="pill" style="left:84px;top:430px;padding:12px 26px;font-size:24px">Free Chrome extension</span>
+    ${frame(900,60,420,520,370,148,.84)}`
+ : `<div class="ring" style="left:-70px;top:150px;width:200px;height:200px"></div>
+    <img src="/icons/icon-128.png" class="mark" style="left:28px;top:26px;width:44px"><h1 style="left:28px;top:88px;font-size:33px">Submit URLs<br>to Google<br><em>on autopilot.</em></h1>
+    <span class="pill" style="left:28px;top:222px;padding:6px 14px;font-size:14px">Free Chrome extension</span>
+    ${frame(270,24,150,190,132,60,.3)}`;
+document.querySelectorAll('iframe').forEach(f=>f.onload=()=>setTimeout(()=>{const b=f.contentDocument.getElementById('banners');if(b)b.style.display='none'},600));
 </script></body></html>

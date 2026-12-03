@@ -1,0 +1,122 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{--ink:#171512;--bg:#f7f6f2;--coral:#c9310f;--iris:#5241c9;--mint:#0f6b53;--faint:#5f5c53;--line:rgba(23,21,18,.12)}
+*{box-sizing:border-box}
+html,body{margin:0;width:1280px;height:800px;overflow:hidden}
+body{background:var(--bg);font-family:Archivo,system-ui,sans-serif;color:var(--ink);position:relative}
+/* faint rings, like the reference's background shapes */
+.ring{position:absolute;border-radius:50%;border:44px solid rgba(201,49,15,.055);pointer-events:none}
+h1{position:absolute;left:80px;top:92px;margin:0;font-weight:800;font-stretch:112%;letter-spacing:-.05em;line-height:1;font-size:116px}
+.sub{position:absolute;left:82px;top:238px;width:560px;margin:0;font-size:35px;line-height:1.28;font-weight:500;letter-spacing:-.015em;color:#34322d}
+/* abstract browser */
+.win{position:absolute;left:706px;top:96px;right:52px;bottom:-40px;border-radius:14px 14px 0 0;background:#ebe8e0;overflow:hidden}
+.win::before{content:'';position:absolute;inset:0 0 auto 0;height:36px;background:linear-gradient(#d8d5cc,#ebe8e0)}
+.win .omni{position:absolute;left:14px;top:56px;width:236px;height:58px;border-radius:30px;background:#dcd9d0}
+.win .dotc{position:absolute;left:284px;top:70px;width:40px;height:40px;border-radius:50%;background:#dcd9d0}
+.win .ext{position:absolute;left:350px;top:66px;width:44px;height:44px}
+.win .av{position:absolute;right:24px;top:54px;width:62px;height:62px;border-radius:50%;background:#dcd9d0}
+.panel{position:absolute;left:754px;top:222px;width:440px;height:640px;background:#fff;border-radius:6px 6px 0 0;box-shadow:0 30px 60px -20px rgba(23,21,18,.35),0 0 0 1px rgba(23,21,18,.1);overflow:hidden}
+.panel iframe{border:0;width:440px;height:760px;display:block}
+/* flat illustration cards */
+.tile{position:absolute;border-radius:12px;background:var(--coral);color:#fff;display:grid;place-content:center;justify-items:center;gap:12px;font-size:25px;font-weight:600;letter-spacing:-.01em;text-align:center}
+.tile svg{width:46px;height:46px;stroke:#fff;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.card{position:absolute;border-radius:14px;background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line),0 18px 40px -22px rgba(23,21,18,.25)}
+.mono{font-family:'IBM Plex Mono',monospace}
+/* callouts: pill + curved tail, as in the reference */
+.call{position:absolute;padding:14px 30px;border-radius:40px;background:var(--coral);color:#fff;font-size:32px;font-weight:600;letter-spacing:-.015em;white-space:nowrap;line-height:1.1}
+.call.iris{background:var(--iris)} .call.mint{background:var(--mint)}
+svg.tail{position:absolute;overflow:visible;pointer-events:none}
+svg.tail path{fill:var(--coral)} svg.tail.iris path{fill:var(--iris)} svg.tail.mint path{fill:var(--mint)}
+.meter{display:grid;grid-template-columns:repeat(10,1fr);gap:8px}
+.meter i{height:34px;border-radius:8px;background:#e1ddd2}.meter i.on{background:var(--coral)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:0 22px;height:56px;border-bottom:1px solid var(--line);font:500 21px 'IBM Plex Mono',monospace}
+.row:last-child{border-bottom:0}
+.tag{font:500 15px 'IBM Plex Mono',monospace;padding:6px 12px;border-radius:20px;border:1.5px solid currentColor}
+.t-r{color:var(--iris)}.t-g{color:var(--mint)}.t-c{color:var(--coral)}.t-q{color:#6b6860}
+</style></head><body>
+<div id="root"></div>
+<script>
+const q=new URLSearchParams(location.search), n=+q.get('s');
+const tail=(cls,d,w,h,l,t)=>`<svg class="tail ${cls}" style="left:${l}px;top:${t}px" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><path d="${d}"/></svg>`;
+const ico={
+ paste:'<svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 12h7M8.5 16h5"/></svg>',
+ slug:'<svg viewBox="0 0 24 24"><path d="M15 3 9 21"/></svg>',
+ map:'<svg viewBox="0 0 24 24"><path d="M12 4v5M12 9H5v4M12 9h7v4M5 13v3M19 13v3M12 9v7"/><rect x="9" y="3" width="6" height="3" rx="1"/><rect x="2" y="16" width="6" height="3" rx="1"/><rect x="9" y="16" width="6" height="3" rx="1"/><rect x="16" y="16" width="6" height="3" rx="1"/></svg>'
+};
+const wedge=(cls,x1,y1,x2,y2,tx,ty)=>`<svg class="tail ${cls}" style="left:0;top:0" width="1280" height="800" viewBox="0 0 1280 800"><path d="M${x1} ${y1} Q ${x1+(tx-x1)*.15} ${ty-(ty-y1)*.35}, ${tx} ${ty} Q ${x2+(tx-x2)*.15} ${y2+(ty-y2)*.2}, ${x2} ${y2}Z"/></svg>`;
+const S={
+1:{h:'Queue',sub:'Paste URLs, or pick pages from your sitemap',state:'full',tab:'',
+ left:`
+ <div class="tile" style="left:80px;top:372px;width:170px;height:140px">${ico.paste}Paste URLs</div>
+ <div class="tile" style="left:270px;top:372px;width:170px;height:140px;background:var(--iris)">${ico.slug}/slugs</div>
+ <div class="tile" style="left:460px;top:372px;width:170px;height:140px;background:var(--mint)">${ico.map}Sitemap</div>
+ <div class="card" style="left:80px;top:540px;width:550px;height:320px;padding:26px 0">
+  <div class="row"><span>/blog/launch-week</span><span class="tag t-q">Queued</span></div>
+  <div class="row"><span>/pricing</span><span class="tag t-q">Queued</span></div>
+  <div class="row"><span>/docs/getting-started</span><span class="tag t-q">Queued</span></div>
+  <div class="row"><span>/changelog/v2</span><span class="tag t-q">Queued</span></div>
+ </div>
+`,
+ extra:`<div class="call" style="left:772px;top:112px">Paste or pick</div>${wedge('',858,166,884,166,905,318)}`},
+2:{h:'Submit',sub:'Ten requests a day, sent for you',state:'full',tab:'',
+ left:`
+ <div class="card" style="left:80px;top:372px;width:550px;height:190px;padding:28px 30px;">
+  <div class="mono" style="font-size:16px;color:#6b6860">TODAY</div>
+  <div style="font-weight:800;font-stretch:112%;font-size:72px;letter-spacing:-.05em;line-height:1;margin:6px 0 16px">7<span style="color:#9a978d;font-size:40px">/10</span></div>
+  <div class="meter">${Array.from({length:10},(_,i)=>`<i class="${i<7?'on':''}"></i>`).join('')}</div>
+ </div>
+ <div class="card" style="left:80px;top:592px;width:550px;height:240px;padding:26px 0">
+  <div class="row"><span>/pricing</span><span class="tag t-g">On Google</span></div>
+  <div class="row" style="font-size:18px;color:#6b6860;height:44px"><span>Already indexed. Skipped, no request used</span></div>
+  <div class="row"><span>/changelog/v2</span><span class="tag t-r">Requested</span></div>
+  <div class="row"><span>/blog/indexing-tips</span><span class="tag t-r">Requested</span></div>
+ </div>`,
+ extra:`<div class="call" style="left:1012px;top:686px">One click</div>${wedge('',1060,688,1086,688,934,602)}`},
+3:{h:'Track',sub:'See what actually got indexed, and why not',state:'full',tab:'activity',
+ left:`
+ <div class="card" style="left:80px;top:372px;width:550px;height:200px;padding:26px 0">
+  <div class="row"><span>/guides/setup</span><span class="tag t-g">On Google</span></div>
+  <div class="row"><span>/docs/api</span><span class="tag t-r">Requested</span></div>
+  <div class="row"><span>/draft</span><span class="tag t-c">Needs you</span></div>
+ </div>
+ <div class="call mint" style="left:104px;top:632px">Checked again after 3 days</div>
+ <div class="call" style="left:104px;top:716px">Google's reason, in plain words</div>`,
+ extra:`<div class="call mint" style="left:772px;top:112px">Every request, logged</div>${wedge('mint',960,166,986,166,1010,520)}`},
+4:{h:'Sitemap',sub:'Hundreds of pages, grouped by section',state:'full',tab:'library',
+ left:`
+ <div class="card" style="left:80px;top:372px;width:550px;height:240px;padding:20px 0">
+  <div class="row"><span>/blog/</span><span class="mono" style="font-size:17px;color:#6b6860">43 pages · 2 queued</span></div>
+  <div class="row"><span>/docs/</span><span class="mono" style="font-size:17px;color:#6b6860">27 pages · 3 queued</span></div>
+  <div class="row"><span>/guides/</span><span class="mono" style="font-size:17px;color:#6b6860">13 pages · 1 queued</span></div>
+  <div class="row"><span>Other pages</span><span class="mono" style="font-size:17px;color:#6b6860">11 pages · 6 queued</span></div>
+ </div>
+ <div class="call iris" style="left:80px;top:650px">Not queued</div>
+ <div class="call iris" style="left:296px;top:650px">Not on Google</div>
+ <div class="call iris" style="left:80px;top:734px">Changed since indexing</div>`,
+ extra:`<div class="call iris" style="left:772px;top:112px">Filter by status</div>${wedge('iris',960,166,986,166,1010,512)}`},
+5:{h:'Preview',sub:'Try a run without spending a request',state:'preview',tab:'',
+ left:`
+ <div class="card" style="left:80px;top:372px;width:550px;height:230px;padding:26px 0">
+  <div class="row"><span>/pricing</span><span class="tag t-r">Would request</span></div>
+  <div class="row"><span>/blog/launch</span><span class="tag t-g">Would skip</span></div>
+  <div class="row"><span>/blog/tips</span><span class="tag t-r">Would request</span></div>
+ </div>
+ <div class="call" style="left:104px;top:652px">Nothing is requested</div>
+ <div class="call iris" style="left:104px;top:736px">Looks up the next three URLs</div>`,
+ extra:`<div class="call mint" style="left:1030px;top:686px">Zero used</div>${wedge('mint',1070,688,1096,688,1068,598)}`}
+};
+const s=S[n];
+document.getElementById('root').innerHTML=`
+<div class="ring" style="left:-190px;top:520px;width:440px;height:440px"></div>
+<div class="ring" style="right:-120px;top:-210px;width:420px;height:420px"></div>
+<h1>${s.h}</h1><p class="sub">${s.sub}</p>
+${s.left}
+<div class="win"><div class="omni"></div><div class="dotc"></div><img class="ext" src="/icons/icon-128.png" style="border-radius:10px"><div class="av"></div></div>
+<div class="panel"><iframe id="f" src="/tests/fixtures/panel-preview.html?state=${s.state}"></iframe></div>${s.extra||''}`;
+const f=document.getElementById('f');
+f.onload=()=>{let k=0;const t=setInterval(()=>{const d=f.contentDocument,b=s.tab&&d.querySelector('[data-tab="'+s.tab+'"]');
+ if(d.getElementById('banners'))d.getElementById('banners').style.display='none';
+ if(s.tab&&b){b.click();if(b.getAttribute('aria-selected')==='true'||b.classList.contains('on')||b.classList.contains('active')||k>6){d.getElementById('top').style.display='none';clearInterval(t);}}
+ if(!s.tab&&++k>2)clearInterval(t);k++;},500);};
+</script></body></html>
