@@ -2,3 +2,4 @@
 
 # Chrome Web Store upload (rebuild with: zip -qr store/submiturl-<ver>.zip manifest.json icons src)
 store/*.zip
+.DS_Store

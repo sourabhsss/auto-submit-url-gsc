@@ -360,14 +360,18 @@ async function submitAdd() {
   if (!r.urls.length) {
     return setAddHint(r.outside.length ? `${r.outside.length === 1 ? 'That URL is' : 'Those URLs are'} outside ${propertyLabel(p.propertyId)}.` : "That doesn't look like a URL or a slug.");
   }
+  // URLs already waiting in the queue aren't "added" again, so don't count them.
+  const already = r.urls.filter((u) => st.queue[u] && ['queued', 'retry', 'working'].includes(st.queue[u].status)).length;
   const created = await addToQueue(r.urls, 'normal', 'manual');
   addTa.value = ''; grow(); setAddHint();
-  const skipped = [r.outside.length ? `${r.outside.length} outside this property skipped` : '', r.invalid.length ? `${r.invalid.length} not understood` : ''].filter(Boolean).join(', ');
+  const skipped = [already ? `${already} already queued` : '', r.outside.length ? `${r.outside.length} outside this property skipped` : '', r.invalid.length ? `${r.invalid.length} not understood` : ''].filter(Boolean).join(', ');
+  const added = r.urls.length - already;
   if (st.filter !== 'all' && st.filter !== 'queued') { st.filter = 'all'; saveUi(); }
   st.qsearch = '';
   if (st.ui.tab !== 'queue') { st.ui.tab = 'queue'; saveUi(); }
   flashRows(r.urls);
-  snack(`Added ${plural(r.urls.length, 'URL')}${skipped ? ` (${skipped})` : ''}`, { actions: [
+  const other = skipped.replace(/^\d+ already queued(, )?/, '');
+  snack(added ? `Added ${plural(added, 'URL')}${skipped ? ` (${skipped})` : ''}` : `Already in the queue${other ? ` (${other})` : ''}`, { actions: [
     ['Send first', () => mutateQueue((q) => { for (const u of r.urls) if (q[u] && ['queued', 'retry'].includes(q[u].status)) q[u].pinned = true; })],
     created.length ? ['Undo', () => mutateQueue((q) => { for (const u of created) if (q[u]?.status === 'queued') delete q[u]; })] : null,
   ].filter(Boolean) });
@@ -754,7 +758,7 @@ function queueRow(it, section, mark) {
     needs: 'needs you',
   }[it.status];
   const why = {
-    queued: it.note || (it.source === 'sitemap' ? 'From sitemap' : 'Added by you'),
+    queued: it.note || (it.source === 'sitemap' || it.source === 'library' ? 'From sitemap' : 'Added by you'),
     working: 'In Search Console now',
     retry: it.lastMessage || RESULT_LABEL[it.lastResult] || '',
     requested: it.updatedSinceRequest ? 'Page changed since' : it.lastResult === 'recheck' ? it.lastMessage : '',
