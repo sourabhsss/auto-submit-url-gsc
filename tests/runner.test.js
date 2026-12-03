@@ -1,0 +1,242 @@
+// Multi-URL project runs, sitemap refresh and the scheduler, with a fake chrome
+// whose Search Console page reacts to what the extension does.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const flags = (k) => ({ testing: false, requested: false, quota: false, rejected: false, error: false, [k]: true });
+const none = flags('x');
+const page = (o = {}) => ({
+  lang: 'en', inspection: null, captcha: false, signedOut: false, loading: false,
+  coverage: { verdict: null, reason: null, fields: {} }, dialogs: [],
+  requestButton: { present: true, disabled: false }, inspectInput: true,
+  context: { propertyId: 'sc-domain:a.com', authuser: 0 },
+  dialogFlags: none, bodyFlags: none, ...o,
+});
+
+const store = {};
+const env = { phase: 'start', clicks: [], answer: 'requested', verdict: 'not_on_google', reason: '' };
+const listeners = [];
+globalThis.chrome = {
+  storage: { local: {
+    get: async (k) => (k == null ? structuredClone(store) : { [k]: structuredClone(store[k]) }),
+    set: async (o) => Object.assign(store, structuredClone(o)),
+  } },
+  runtime: { onMessage: { addListener: (f) => listeners.push(f) } },
+  sidePanel: { setPanelBehavior: async () => {} },
+  tabs: {
+    create: async () => { env.phase = 'start'; return { id: 1 }; },
+    remove: async () => {},
+    get: async () => ({ id: 1, url: 'https://search.google.com/x', status: 'complete' }),
+    onUpdated: { addListener() {}, removeListener() {} },
+    sendMessage: async (_id, msg) => {
+      if (msg.type === 'gsc:act') {
+        if (msg.action === 'typeInspect') { env.phase = 'inspected'; env.url = msg.value; }
+        if (msg.action === 'click') { env.phase = 'clicked'; env.clicks.push(env.url); }
+        return { ok: true };
+      }
+      if (env.phase === 'start') return page();
+      if (env.phase === 'inspected') return page({ inspection: env.verdict, coverage: { verdict: 'x', reason: env.reason, fields: {} } });
+      const f = env.answer === 'silent' ? none : flags(env.answer);
+      return page({ inspection: env.verdict, dialogFlags: f, bodyFlags: f, dialogs: [{ text: env.answer }] });
+    },
+  },
+  scripting: { executeScript: async () => { throw new Error('cannot inject'); } },
+};
+const realSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (f, ms, ...a) => realSetTimeout(f, Math.min(ms, 1), ...a);
+globalThis.__GSC_SETTLE_MS = 30;
+
+const { newProject, projectKey } = await import('../src/lib/storage.js');
+const { newItem } = await import('../src/lib/queue.js');
+const bg = await import('../src/background.js');
+const send = (msg) => new Promise((r) => listeners[0](msg, {}, r));
+
+const PK = projectKey(0, 'sc-domain:a.com');
+const urls = ['https://a.com/1', 'https://a.com/2', 'https://a.com/3'];
+function seed(cap = 2) {
+  for (const k of Object.keys(store)) delete store[k];
+  store.settings = { run: { minDelaySec: 0, maxDelaySec: 0, refreshSitemaps: false, notify: false }, quota: { dailyCap: cap } };
+  store.projects = { [PK]: newProject({ propertyId: 'sc-domain:a.com', authuser: 0, host: 'https://a.com' }) };
+  store[`queue:${PK}`] = Object.fromEntries(urls.map((u, i) => [u, newItem(u, { priority: 'normal' }, i)]));
+  Object.assign(env, { phase: 'start', clicks: [], answer: 'requested', verdict: 'not_on_google', reason: '' });
+}
+async function runProject(opts = {}) {
+  let r;
+  for (let i = 0; i < 50; i++) { // the previous run releases its lock a tick after it reports done
+    r = await send({ type: 'run:project', pk: PK, ...opts });
+    if (r.ok) break;
+    await new Promise((x) => realSetTimeout(x, 2));
+  }
+  assert.equal(r.ok, true);
+  store.run = { ...store.run, status: 'running' };
+  for (let i = 0; i < 20000 && store.run?.status !== 'done' && store.run?.status !== 'error' && store.run?.status !== 'stopped'; i++) await new Promise((x) => realSetTimeout(x, 0));
+  return store.run;
+}
+const q = () => store[`queue:${PK}`];
+
+test('stops at the daily cap, leaves the rest queued, and a second run does nothing', async () => {
+  seed(2);
+  let run = await runProject();
+  assert.equal(run.result.stopReason, 'quota');
+  assert.deepEqual(env.clicks, ['https://a.com/1', 'https://a.com/2']);
+  assert.equal(q()[urls[0]].status, 'requested');
+  assert.equal(q()[urls[2]].status, 'queued');
+  assert.equal(store[`quota:${PK}`].sent.length, 2);
+  assert.equal(store.history.length, 2);
+  env.clicks = [];
+  run = await runProject();
+  assert.equal(run.result.stopReason, 'quota');
+  assert.deepEqual(env.clicks, []);
+});
+
+test('Google says quota exceeded: URL keeps its place, project blocks until reset', async () => {
+  seed(10);
+  env.answer = 'quota';
+  const run = await runProject();
+  assert.equal(run.result.stopReason, 'quota_hit');
+  assert.equal(q()[urls[0]].status, 'queued');
+  assert.equal(q()[urls[0]].attempts, 0);
+  assert.ok(store[`quota:${PK}`].blockedUntil > Date.now());
+  env.clicks = [];
+  await runProject();
+  assert.deepEqual(env.clicks, []); // blocked: no more requests today
+});
+
+test('Google goes silent twice after a click: treated as quota reached, nothing retried', async () => {
+  seed(10);
+  env.answer = 'silent';
+  const realNow = Date.now;
+  // Skip the 180s wall-clock wait for a post-click answer.
+  let t = realNow();
+  Date.now = () => (t += 40000);
+  try {
+    const run = await runProject();
+    assert.equal(run.result.stopReason, 'quota_silent');
+  } finally { Date.now = realNow; }
+  assert.equal(env.clicks.length, 2);
+  assert.equal(q()[urls[0]].status, 'needs'); // outcome unknown: never auto-retried
+  assert.equal(q()[urls[2]].status, 'queued');
+  assert.ok(store[`quota:${PK}`].blockedUntil > 0);
+});
+
+test('already indexed, and redirects, use no quota', async () => {
+  seed(10);
+  env.verdict = 'on_google';
+  let run = await runProject();
+  assert.equal(run.tally.already_indexed, 3);
+  assert.equal(env.clicks.length, 0);
+  assert.equal(q()[urls[0]].status, 'indexed');
+  seed(10);
+  env.reason = 'Page with redirect';
+  run = await runProject();
+  assert.equal(run.tally.skipped, 3);
+  assert.equal(q()[urls[0]].status, 'needs');
+  assert.equal((store[`quota:${PK}`]?.sent || []).length, 0);
+});
+
+test('dry run touches nothing: no clicks, queue, quota', async () => {
+  seed(10);
+  const before = JSON.stringify(q());
+  const run = await runProject({ dryRun: true });
+  assert.equal(run.done, 3);
+  assert.equal(env.clicks.length, 0);
+  assert.equal(JSON.stringify(q()), before);
+  assert.equal(store[`quota:${PK}`], undefined);
+});
+
+test('priority and pinning decide the order', async () => {
+  seed(1);
+  q()[urls[2]] = { ...q()[urls[2]], priority: 'high' };
+  await runProject();
+  assert.deepEqual(env.clicks, [urls[2]]);
+});
+
+test('sitemap refresh: first import fills the Library only; later new URLs are queued', async () => {
+  seed(2);
+  store[`queue:${PK}`] = {};
+  store.projects[PK].sitemaps = [{ url: 'https://a.com/sitemap.xml' }];
+  const xml = (...p) => `<urlset>${p.map((x) => `<url><loc>https://a.com/${x}</loc></url>`).join('')}</urlset>`;
+  let body = xml('one', 'two');
+  globalThis.fetch = async () => ({ ok: true, text: async () => body, arrayBuffer: async () => new TextEncoder().encode(body).buffer, headers: new Map() });
+  let r = await send({ type: 'sitemap:refresh', pk: PK });
+  assert.equal(r.ok, true); assert.equal(r.first, true);
+  assert.equal(Object.keys(store[`library:${PK}`]).length, 2);
+  assert.equal(Object.keys(q()).length, 0);
+  body = xml('one', 'two', 'three');
+  r = await send({ type: 'sitemap:refresh', pk: PK });
+  assert.equal(r.added, 1);
+  assert.equal(r.queued, 1);
+  assert.equal(q()['https://a.com/three'].status, 'queued');
+  assert.equal(store.projects[PK].sitemaps[0].status, 'ok');
+  body = 'nope';
+  r = await send({ type: 'sitemap:refresh', pk: PK });
+  assert.equal(r.ok, false);
+});
+
+test('scheduler: runs once a day at the set time, catches up after sleep, not before or too late', () => {
+  const s = { schedule: { enabled: true, time: '10:00', catchUpHours: 20 } };
+  const at = (h, m = 0, d = 3) => new Date(2026, 11, d, h, m);
+  assert.equal(bg.dueNow(s, {}, at(9, 59)), false);
+  assert.equal(bg.dueNow(s, {}, at(10, 0)), true);
+  assert.equal(bg.dueNow(s, {}, at(15)), true); // woke up at 3pm: catch up
+  assert.equal(bg.dueNow(s, { lastRunDay: '2026-12-3' }, at(15)), false); // already ran today
+  assert.equal(bg.dueNow(s, { lastRunDay: '2026-12-2' }, at(15)), true);
+  assert.equal(bg.dueNow({ schedule: { ...s.schedule, enabled: false } }, {}, at(15)), false);
+  assert.equal(bg.dueNow({ schedule: { ...s.schedule, catchUpHours: 2 } }, {}, at(15)), false);
+});
+
+test('a new property is never auto-run until the user opts in', async () => {
+  seed(10);
+  assert.equal(store.projects[PK].autoRunOn, false);
+  store.scheduler = {};
+  store.settings.schedule = { enabled: true, time: '00:00', catchUpHours: 24 }; // due right now
+  await bg.runScheduledNow?.();
+  await new Promise((x) => realSetTimeout(x, 50));
+  assert.deepEqual(env.clicks, []);
+  store.projects[PK].autoRunOn = true;
+  store.scheduler = {}; // a new day
+  await bg.runScheduledNow?.();
+  for (let i = 0; i < 20000 && env.clicks.length < 2; i++) await new Promise((x) => realSetTimeout(x, 0));
+  assert.ok(env.clicks.length >= 1);
+});
+
+test('after a crash or restart: "Working" URLs are recovered, clicked ones become Needs you, run is marked interrupted', async () => {
+  seed(10);
+  const w = (url, status = 'working') => ({ ...newItem(url), status });
+  store[`queue:${PK}`] = { [urls[0]]: w(urls[0]), [urls[1]]: w(urls[1]), [urls[2]]: w(urls[2], 'queued') };
+  store.clickLedger = { [urls[1]]: Date.now() - 60000 }; // we had clicked this one right before dying
+  store.run = { kind: 'project', pk: PK, status: 'running', heartbeatAt: Date.now() - 600000 };
+  await bg.recoverInterrupted();
+  assert.equal(q()[urls[0]].status, 'queued');   // safe to try again
+  assert.equal(q()[urls[1]].status, 'needs');    // may already have been requested: never auto-retried
+  assert.match(q()[urls[1]].lastMessage, /outcome is unknown/);
+  assert.equal(q()[urls[2]].status, 'queued');
+  assert.equal(store.run.status, 'interrupted');
+});
+
+test('startup migrates old stored data', async () => {
+  seed(10);
+  store.projects[PK] = { propertyId: 'sc-domain:a.com', authuser: 0, autoRun: true };
+  delete store.schemaVersion;
+  const r = await bg.migrateStorage();
+  assert.equal(r.migrated, true);
+  assert.equal(store.projects[PK].autoRunOn, false);
+  assert.equal(store.schemaVersion, 2);
+});
+
+test('weekly backup: off by default, written when on and due, not repeated within a week', async () => {
+  seed(10);
+  const calls = [];
+  globalThis.chrome.downloads = { download: async (o) => { calls.push(o); return 1; } };
+  assert.deepEqual(await bg.autoBackup(), { skipped: 'off' });
+  store.settings.backup = { auto: true };
+  const r = await bg.autoBackup();
+  assert.equal(r.ok, true);
+  assert.match(calls[0].filename, /^GSC-Auto-Submit\/backup-\d{4}-\d{2}-\d{2}\.json$/);
+  assert.ok(calls[0].url.startsWith('data:application/json;base64,'));
+  assert.deepEqual(await bg.autoBackup(), { skipped: 'recent' });
+  assert.equal(calls.length, 1);
+  const decoded = JSON.parse(Buffer.from(calls[0].url.split(',')[1], 'base64').toString());
+  assert.equal(decoded.app, 'gsc-auto-submit');
+  assert.ok(decoded.data.projects[PK]);
+});

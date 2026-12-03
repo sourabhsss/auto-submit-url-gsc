@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GSC Auto Submit</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header class="top">
+    <div class="row">
+      <span class="dot" id="liveDot" title="Matches the Search Console tab you are on"></span>
+      <select id="projectSelect" aria-label="Project"></select>
+      <button id="addProject" class="ghost" title="Add the property open in Search Console">+ Add</button>
+    </div>
+  </header>
+
+  <div id="banners"></div>
+  <main id="status"></main>
+
+  <nav class="tabs" id="tabs" role="tablist">
+    <button role="tab" data-tab="queue">Queue</button>
+    <button role="tab" data-tab="library">Library</button>
+    <button role="tab" data-tab="activity">Activity</button>
+    <button role="tab" data-tab="settings">Settings</button>
+  </nav>
+  <section id="view"></section>
+
+  <dialog id="dlg"></dialog>
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

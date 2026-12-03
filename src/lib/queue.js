@@ -1,0 +1,163 @@
+// Queue model: six statuses, ordering, and how a submission result changes an
+// item. Pure functions, no chrome.* calls (unit-tested in Node).
+
+export const STATUS = {
+  queued: 'Queued',
+  working: 'Working',
+  requested: 'Requested',
+  indexed: 'Already indexed',
+  retry: 'Retry later',
+  needs: 'Needs you',
+};
+
+export const PRIORITY = { high: 3, normal: 2, low: 1 };
+export const MAX_ATTEMPTS = 3;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+export const REREQUEST_COOLDOWN_MS = 7 * DAY;
+
+/** Outcomes the runner can report for one URL. */
+export const RESULT_LABEL = {
+  submitted: 'Indexing requested',
+  already_indexed: 'URL is on Google',
+  skipped: 'Skipped',
+  rejected: 'Indexing request rejected',
+  not_in_property: 'URL not in property',
+  quota_exceeded: 'Quota exceeded',
+  error: 'Something went wrong',
+  timeout: 'Timed out',
+  unknown: 'Unknown state',
+  captcha: 'CAPTCHA: needs you',
+  signed_out: 'Signed out of Google',
+  no_access: 'No access to property',
+  non_english: 'Search Console is not in English',
+  dry_run: 'Dry run',
+};
+
+export function newItem(url, { priority = 'normal', source = 'manual', pinned = false, note = '' } = {}, now = Date.now()) {
+  return {
+    url,
+    priority,
+    pinned,
+    source,
+    note,
+    status: 'queued',
+    attempts: 0,
+    addedAt: now,
+    nextTryAt: 0,
+    lastResult: null,
+    lastMessage: '',
+    lastAttemptAt: null,
+    requestedAt: null,
+    requeuedForUpdate: false,
+  };
+}
+
+export function compareItems(a, b) {
+  if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+  const p = (PRIORITY[b.priority] || 0) - (PRIORITY[a.priority] || 0);
+  if (p) return p;
+  return (a.addedAt || 0) - (b.addedAt || 0);
+}
+
+export function isEligible(item, now = Date.now()) {
+  return (item.status === 'queued' || item.status === 'retry') && (item.nextTryAt || 0) <= now;
+}
+
+/** Items waiting for a turn, in the order they will go out. */
+export function pendingInOrder(items) {
+  return items.filter((i) => i.status === 'queued' || i.status === 'retry').sort(compareItems);
+}
+
+export function nextBatch(items, n, now = Date.now()) {
+  return items.filter((i) => isEligible(i, now)).sort(compareItems).slice(0, Math.max(0, n));
+}
+
+/** "Today" / "Tomorrow" / "in ~N days" for the item at `position` (0-based) given `cap` requests a day. */
+export function etaLabel(position, cap, used = 0) {
+  if (!cap || cap < 1) return '';
+  const day = Math.floor((position + used) / cap);
+  if (day <= 0) return 'next run';
+  if (day === 1) return 'tomorrow';
+  return `in ~${day} days`;
+}
+
+/** Return a new item reflecting `result` ({kind, message, coverage}). */
+export function applyResult(item, result, now = Date.now()) {
+  const it = {
+    ...item,
+    lastAttemptAt: now,
+    lastResult: result.kind,
+    lastMessage: result.message || '',
+  };
+  if (result.google) it.google = result.google;
+  // We clicked Request indexing but never saw Google's answer. It may have gone
+  // through, so never retry automatically (that could spend quota twice).
+  if (result.clicked && !result.explicit && !['submitted', 'quota_exceeded', 'rejected'].includes(result.kind)) {
+    it.status = 'needs';
+    it.attempts += 1;
+    it.lastMessage = result.message || 'Clicked Request indexing but the outcome is unknown. Check it in Search Console.';
+    return it;
+  }
+  switch (result.kind) {
+    case 'submitted':
+      it.status = 'requested';
+      it.requestedAt = now;
+      it.attempts += 1;
+      break;
+    case 'already_indexed':
+      it.status = 'indexed';
+      break;
+    case 'skipped':
+    case 'rejected':
+    case 'not_in_property':
+      it.status = 'needs';
+      it.attempts += 1;
+      break;
+    case 'quota_exceeded':
+    case 'captcha':
+    case 'signed_out':
+    case 'no_access':
+    case 'non_english':
+      // Not the URL's fault: it keeps its place.
+      it.status = 'queued';
+      break;
+    default: // error, timeout, unknown
+      it.attempts += 1;
+      if (it.attempts >= MAX_ATTEMPTS) {
+        it.status = 'needs';
+        it.lastMessage = `Gave up after ${it.attempts} tries. Last: ${result.message || RESULT_LABEL[result.kind] || result.kind}`;
+      } else {
+        it.status = 'retry';
+        it.nextTryAt = now + HOUR * 2 ** (it.attempts - 1);
+      }
+  }
+  return it;
+}
+
+/** Put an item back in line (manual Retry, or the page changed). */
+export function requeue(item, { resetAttempts = true, now = Date.now() } = {}) {
+  return {
+    ...item,
+    status: 'queued',
+    attempts: resetAttempts ? 0 : item.attempts,
+    nextTryAt: 0,
+    lastMessage: item.lastMessage,
+    requeuedAt: now,
+  };
+}
+
+/**
+ * Re-request guard: a URL requested within the cooldown shouldn't go out again
+ * unless forced (Google ignores quick repeats and it wastes quota).
+ */
+export function inCooldown(item, now = Date.now()) {
+  return item.status === 'requested' && item.requestedAt && now - item.requestedAt < REREQUEST_COOLDOWN_MS;
+}
+
+export function summarize(items) {
+  const s = { total: items.length };
+  for (const k of Object.keys(STATUS)) s[k] = 0;
+  for (const i of items) s[i.status] = (s[i.status] || 0) + 1;
+  return s;
+}

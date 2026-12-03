@@ -1,0 +1,58 @@
+{
+  "manifest_version": 3,
+  "name": "GSC Auto Submit",
+  "short_name": "GSC Submit",
+  "version": "0.1.0",
+  "description": "Queue, prioritize and auto-submit URLs for indexing across your Google Search Console properties. Runs entirely in your browser.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "alarms",
+    "tabs",
+    "scripting",
+    "sidePanel",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://search.google.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://search.google.com/*"
+      ],
+      "js": [
+        "src/content/selectors.js",
+        "src/content/gsc.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "GSC Auto Submit",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "optional_permissions": [
+    "downloads"
+  ]
+}

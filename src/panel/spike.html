@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GSC Auto Submit</title>
+  <link rel="stylesheet" href="spike.css">
+</head>
+<body>
+  <header>
+    <h1>Test one URL <span class="tag">advanced</span></h1>
+    <p class="muted">Tests the Search Console automation on one URL.</p>
+  </header>
+
+  <section class="card" id="ctx">
+    <div class="row"><span class="dot" id="ctxDot"></span><strong id="ctxTitle">Not on Search Console</strong></div>
+    <p class="muted" id="ctxSub">Open a property in Search Console, or fill the fields below.</p>
+  </section>
+
+  <section class="card">
+    <label>Property
+      <input id="property" placeholder="sc-domain:example.com  or  https://example.com/" spellcheck="false">
+    </label>
+    <label>Google account index <span class="muted">(authuser, usually 0)</span>
+      <input id="authuser" type="number" min="0" value="0">
+    </label>
+    <label>URL to inspect
+      <input id="url" placeholder="https://example.com/some-page" spellcheck="false">
+    </label>
+
+    <div class="checks">
+      <label class="check"><input type="checkbox" id="dry" checked> <span>Dry run <span class="muted">(inspect only, never clicks Request indexing)</span></span></label>
+      <label class="check"><input type="checkbox" id="skip" checked> <span>Skip URLs already on Google</span></label>
+      <label class="check"><input type="checkbox" id="keep" checked> <span>Keep worker tab open if something unexpected happens</span></label>
+    </div>
+    <div class="seg-wrap">
+      <span class="seg-label">Run in</span>
+      <div class="seg" role="radiogroup" aria-label="Run in">
+        <label><input type="radio" name="mode" value="tab" checked><span>Background tab</span></label>
+        <label><input type="radio" name="mode" value="window"><span>Minimized window</span></label>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="run" class="primary">Run</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+    <p class="msg" id="msg" hidden></p>
+    <p class="warn" id="realWarn" hidden>Real run: this will use 1 of your daily indexing requests if the URL isn't indexed.</p>
+  </section>
+
+  <section class="card" id="runCard" hidden>
+    <div class="row between">
+      <strong>Run</strong>
+      <span class="chip" id="status">—</span>
+    </div>
+    <div id="result" class="result" hidden></div>
+    <ol id="steps" class="steps"></ol>
+    <div class="actions" id="resumeRow" hidden>
+      <button id="resume">Resume</button>
+    </div>
+    <p class="muted" id="resumeNote"></p>
+  </section>
+
+  <section class="card">
+    <strong>Evidence for fixtures</strong>
+    <p class="muted">Snapshots are saved automatically during runs. Emails are redacted. You can also snapshot whatever the active Search Console tab shows right now.</p>
+    <label>Label <input id="capLabel" placeholder="e.g. quota dialog, not indexed" spellcheck="false"></label>
+    <div class="actions">
+      <button id="capture">Capture this page</button>
+      <button id="download">Download captures (<span id="capCount">0</span>)</button>
+      <button id="clear" class="ghost">Clear</button>
+    </div>
+  </section>
+
+  <script type="module" src="spike.js"></script>
+</body>
+</html>

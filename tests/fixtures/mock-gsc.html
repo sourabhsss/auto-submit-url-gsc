@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>URL Inspection</title></head><body>
+<input aria-label="Inspect any URL in example.com" />
+<div id="result"><h2>URL is not on Google</h2><p>Page is not indexed: Discovered - currently not indexed</p>
+<div>Last crawl</div><div>N/A</div><div>Crawl allowed?</div><div>Yes</div>
+<!-- Real GSC renders Material icons as ligature text / private-use glyphs next to values -->
+<div>Indexing allowed?</div><div>info</div><div>N/A</div>
+<div>Google-selected canonical</div><div>&#xE14D;</div><div>Inspected URL</div>
+<div jsaction="wrap" id="wrap"><span role="button" tabindex="0" id="req">Request indexing</span></div></div>
+<div id="dlg" role="dialog" style="display:none"><h3>Testing if live URL can be indexed</h3></div>
+<script>
+// Stub of the extension runtime so the content script can register its listener.
+window.__listener = null;
+window.chrome = { runtime: { onMessage: { addListener: f => window.__listener = f }, sendMessage: () => Promise.resolve() } };
+req.onclick = () => {
+  dlg.style.display = 'block';
+  setTimeout(() => { dlg.innerHTML = '<h3>Indexing requested</h3><p>URL was added to a priority crawl queue</p><button>Got it</button>'; }, 200);
+};
+// The dialog's "Got it" closes it, like Search Console.
+dlg.addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') dlg.style.display = 'none'; });
+window.call = (msg) => new Promise(r => window.__listener(msg, null, r)) ;
+window.callSync = (msg) => { let out; window.__listener(msg, null, v => out = v); return out; };
+</script><script src="../../src/content/selectors.js"></script><script src="../../src/content/gsc.js"></script></body></html>

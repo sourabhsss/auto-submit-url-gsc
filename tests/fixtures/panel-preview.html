@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel preview</title>
+<link rel="stylesheet" href="../../src/panel/panel.css">
+</head>
+<body>
+<script>
+// Dev-only preview of the side panel outside Chrome's extension runtime.
+// A stub `chrome` object feeds it sample data. ?state=running|done|interrupted|empty
+const state = new URLSearchParams(location.search).get('state') || 'full';
+const tab = new URLSearchParams(location.search).get('tab');
+const now = Date.now(), H = 3600e3, D = 24 * H;
+const PK = '0|sc-domain:example.com';
+const mk = (u, o = {}) => ({ url: 'https://example.com' + u, priority: 'normal', pinned: false, source: 'sitemap', note: '', status: 'queued', attempts: 0, addedAt: now - D, nextTryAt: 0, lastResult: null, lastMessage: '', ...o });
+const queue = Object.fromEntries([
+  mk('/pricing', { priority: 'high', pinned: true }), mk('/blog/launch', { priority: 'high', note: 'New in sitemap' }), mk('/blog/tips'), mk('/about'),
+  mk('/contact', { status: 'retry', attempts: 1, nextTryAt: now + 40 * 60000, lastResult: 'timeout', lastMessage: 'Timed out' }),
+  mk('/docs/api', { status: 'requested', requestedAt: now - 3 * H }), mk('/docs/start', { status: 'requested', requestedAt: now - 9 * D, updatedSinceRequest: true }),
+  mk('/old-home', { status: 'indexed', google: { reason: 'Page is indexed' } }),
+  mk('/draft', { status: 'needs', lastResult: 'rejected', lastMessage: 'Indexing request rejected', google: { reason: "Excluded by 'noindex' tag" } }),
+  mk('/moved', { status: 'needs', lastResult: 'skipped', lastMessage: 'Skipped: Page with redirect', google: { reason: 'Page with redirect' } }),
+].map((i) => [i.url, i]));
+const library = Object.fromEntries([...Object.values(queue).map((i) => i.url), ...Array.from({ length: 40 }, (_, i) => `https://example.com/blog/post-${i}`)]
+  .map((u, i) => [u, { url: u, source: 'sitemap', sitemap: 'https://example.com/sitemap.xml', lastmod: '2026-11-' + String(10 + (i % 18)), inSitemap: i !== 3, addedAt: now - (i < 5 ? D : 30 * D) }]));
+const project = { propertyId: 'sc-domain:example.com', authuser: 0, host: 'https://example.com', autoRunOn: true, dailyCap: 0,
+  sitemaps: state === 'nosm' ? [] : [{ url: 'https://example.com/sitemap.xml', status: 'ok', count: 50, via: 'robots.txt' }],
+  rules: { newToQueue: true, newPriority: 'normal', patterns: [{ pattern: '/blog/*', priority: 'high' }], updated: 'ask' },
+  lastRefreshAt: now - 2 * H, lastChange: { at: now - 2 * H, summary: '+2 new · 1 updated' }, pendingUpdates: state === 'full' ? ['https://example.com/old-home', 'https://example.com/docs/start'] : [], lastmodUnreliable: false };
+const data = {
+  ui: { pk: PK, tab: tab || 'queue' },
+  projects: state === 'empty' ? {} : { [PK]: project },
+  ['queue:' + PK]: state === 'empty' ? {} : queue, ['library:' + PK]: state === 'empty' || state === 'nosm' ? {} : library,
+  ['quota:' + PK]: { sent: [now - 20 * H, now - 5 * H, now - 3 * H], hits: [], blockedUntil: state === 'blocked' ? now + 7 * H : 0 },
+  history: state === 'empty' ? [] : [
+    { at: now - 3 * H, pk: PK, url: 'https://example.com/docs/api', kind: 'submitted', message: 'Indexing requested', trigger: 'schedule' },
+    { at: now - 3 * H - 60000, pk: PK, url: 'https://example.com/draft', kind: 'rejected', message: 'Indexing request rejected', trigger: 'schedule' },
+    { at: now - 2 * D, pk: PK, url: 'https://example.com/old-home', kind: 'already_indexed', message: 'Page is indexed', trigger: 'manual' }],
+  attention: state === 'blocked' ? { [PK]: { kind: 'captcha', message: 'Google showed a CAPTCHA. Open Search Console, solve it, then run again.', at: now } } : {},
+  run: state === 'running' ? { kind: 'project', pk: PK, status: 'running', heartbeatAt: now + 1e9, startedAt: now - 60000, done: 2, current: 'https://example.com/blog/tips', stage: 'Waiting for inspection result', steps: [], dryRun: false }
+    : state === 'empty' ? null : { kind: 'project', pk: PK, status: 'done', heartbeatAt: now - 3 * H, startedAt: now - 3 * H, result: { kind: 'project_done', stopReason: 'quota', tally: { submitted: 3, already_indexed: 1, rejected: 1 } } },
+  scheduler: {},
+};
+window.chrome = {
+  storage: {
+    local: { get: async (k) => ({ [k]: structuredClone(data[k]) }), set: async (o) => Object.assign(data, structuredClone(o)), remove: async (k) => [].concat(k).forEach((x) => delete data[x]) },
+    onChanged: { addListener() {} },
+  },
+  tabs: {
+    query: async () => [{ id: 1, url: 'https://search.google.com/u/0/search-console?resource_id=sc-domain%3Aexample.com' }],
+    onActivated: { addListener() {} },
+    onUpdated: { addListener() {} },
+  },
+  runtime: { sendMessage: async (m) => { console.log('message', m); return { ok: true }; }, getURL: (p) => p },
+  permissions: { contains: async () => true, request: async () => true },
+  windows: { create: async () => ({}) },
+};
+// Load the real panel markup, then the real panel script.
+const v = '?v=' + Date.now(); // always load the latest files while iterating
+document.querySelector('link[rel="stylesheet"]').href = '../../src/panel/panel.css' + v;
+fetch('../../src/panel/panel.html' + v, { cache: 'no-store' }).then((r) => r.text()).then((html) => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('script').forEach((s) => s.remove());
+  document.body.innerHTML = doc.body.innerHTML;
+  const s = document.createElement('script');
+  s.type = 'module';
+  s.src = '../../src/panel/panel.js' + v;
+  document.body.append(s);
+});
+</script>
+</body>
+</html>
