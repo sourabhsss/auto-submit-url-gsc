@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "GSC Auto Submit",
-  "short_name": "GSC Submit",
-  "version": "0.1.0",
-  "description": "Queue, prioritize and auto-submit URLs for indexing across your Google Search Console properties. Runs entirely in your browser.",
+  "name": "SubmitURL: Submit URLs to Google for Indexing",
+  "short_name": "SubmitURL",
+  "version": "1.0.0",
+  "description": "Submit URLs to Google for indexing, automatically. Queues pages and requests indexing in Search Console within your daily limit.",
+  "homepage_url": "https://submiturl.me",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -39,7 +40,7 @@
     }
   ],
   "action": {
-    "default_title": "GSC Auto Submit",
+    "default_title": "SubmitURL",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",

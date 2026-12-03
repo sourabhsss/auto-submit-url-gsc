@@ -232,12 +232,12 @@ test('weekly backup: off by default, written when on and due, not repeated withi
   store.settings.backup = { auto: true };
   const r = await bg.autoBackup();
   assert.equal(r.ok, true);
-  assert.match(calls[0].filename, /^GSC-Auto-Submit\/backup-\d{4}-\d{2}-\d{2}\.json$/);
+  assert.match(calls[0].filename, /^SubmitURL\/backup-\d{4}-\d{2}-\d{2}\.json$/);
   assert.ok(calls[0].url.startsWith('data:application/json;base64,'));
   assert.deepEqual(await bg.autoBackup(), { skipped: 'recent' });
   assert.equal(calls.length, 1);
   const decoded = JSON.parse(Buffer.from(calls[0].url.split(',')[1], 'base64').toString());
-  assert.equal(decoded.app, 'gsc-auto-submit');
+  assert.equal(decoded.app, 'submiturl');
   assert.ok(decoded.data.projects[PK]);
 });
 

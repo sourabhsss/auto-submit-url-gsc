@@ -1310,11 +1310,11 @@ function dataGroup() {
     }
   }, 'Weekly backup');
 
-  const autoSub = [meta.lastAt ? `Last saved ${ago(meta.lastAt)}: ${meta.file}` : 'Saved to Downloads/GSC-Auto-Submit.', meta.error ? ` Last backup failed: ${meta.error}` : ''].join('');
+  const autoSub = [meta.lastAt ? `Last saved ${ago(meta.lastAt)}: ${meta.file}` : 'Saved to Downloads/SubmitURL.', meta.error ? ` Last backup failed: ${meta.error}` : ''].join('');
   return h('section', { class: 'sgroup' }, h('div', { class: 'eyebrow' }, 'Your data'),
     h('div', { class: 'set-row' }, h('div', { class: 'lbl' }, h('div', {}, 'Stored in this browser'), note)),
     h('div', { class: 'set-row' }, h('div', { class: 'lbl' }, h('div', {}, 'Backup')),
-      h('span', { class: 'row' }, btn('sm', 'Back up', () => download('gsc-auto-submit-backup'), ), btn('sm', 'Restore…', () => file.click()), file)),
+      h('span', { class: 'row' }, btn('sm', 'Back up', () => download('submiturl-backup'), ), btn('sm', 'Restore…', () => file.click()), file)),
     setRow('Weekly backup', autoSub, auto),
     msg);
 }

@@ -29,7 +29,7 @@ export const DEFAULT_SETTINGS = {
     notify: true,
     refreshSitemaps: true,
   },
-  backup: { auto: false }, // weekly file in Downloads/GSC-Auto-Submit (needs the optional downloads permission)
+  backup: { auto: false }, // weekly file in Downloads/SubmitURL (needs the optional downloads permission)
 };
 
 export const K = {

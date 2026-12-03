@@ -721,7 +721,7 @@ const startup = migrateStorage().then(recoverInterrupted).catch((e) => console.w
 
 const BACKUP_EVERY_MS = 7 * 24 * 3600e3;
 
-/** Write a backup file into Downloads/GSC-Auto-Submit (needs the optional downloads permission). */
+/** Write a backup file into Downloads/SubmitURL (needs the optional downloads permission). */
 export async function autoBackup(force = false) {
   const settings = await S.getSettings();
   if (!settings.backup.auto && !force) return { skipped: 'off' };
@@ -734,7 +734,7 @@ export async function autoBackup(force = false) {
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const day = new Date().toISOString().slice(0, 10);
-    const file = `GSC-Auto-Submit/backup-${day}.json`;
+    const file = `SubmitURL/backup-${day}.json`;
     await chrome.downloads.download({ url: `data:application/json;base64,${btoa(bin)}`, filename: file, conflictAction: 'uniquify', saveAs: false });
     await S.set(S.K.backupMeta, { lastAt: Date.now(), file });
     return { ok: true, file };

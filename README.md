@@ -1,4 +1,4 @@
-# GSC Auto Submit
+# SubmitURL
 
 Chrome extension that queues, prioritizes and auto-submits URLs for indexing in Google Search Console, across properties. Local only: no cloud, no Google APIs.
 

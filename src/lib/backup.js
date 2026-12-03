@@ -12,7 +12,7 @@ export const inBackupScope = (key) => EXACT.includes(key) || PREFIX.some((p) => 
 export function buildBackup(all, now = Date.now()) {
   const data = {};
   for (const [k, v] of Object.entries(all)) if (inBackupScope(k)) data[k] = v;
-  return { app: 'gsc-auto-submit', schema: SCHEMA_VERSION, exportedAt: now, data };
+  return { app: 'submiturl', schema: SCHEMA_VERSION, exportedAt: now, data };
 }
 
 export function summarizeBackup(b) {
@@ -28,7 +28,7 @@ export function summarizeBackup(b) {
 export function parseBackup(text) {
   let b;
   try { b = JSON.parse(text); } catch { return { ok: false, error: "That file isn't a valid backup (not JSON)." }; }
-  if (b?.app !== 'gsc-auto-submit' || typeof b.data !== 'object' || !b.data) return { ok: false, error: "That file isn't a GSC Auto Submit backup." };
+  if (!['submiturl', 'gsc-auto-submit'].includes(b?.app) || typeof b.data !== 'object' || !b.data) return { ok: false, error: "That file isn't a SubmitURL backup." };
   if ((b.schema || 1) > SCHEMA_VERSION) return { ok: false, error: 'This backup is from a newer version of the extension. Update the extension first.' };
   // Bring older backups up to the current shape.
   const m = migrateData({ ...b.data, schemaVersion: b.schema || 1 });

@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<style>
+html,body{margin:0;overflow:hidden}
+body{background:linear-gradient(180deg,#f7f6f2 25%,#f4e3d7);font-family:Archivo,system-ui,sans-serif;color:#171512;display:grid;place-content:center;justify-items:center;text-align:center;box-sizing:border-box}
+img{border-radius:22%}
+h1{margin:0;font-weight:800;font-stretch:112%;letter-spacing:-.045em;line-height:.98}
+h1 em{font-style:normal;color:#c9310f}
+p{margin:0;color:#5f5c53}
+</style></head><body>
+<img id="i" src="/icons/icon-128.png"><h1 id="h"></h1><p id="p"></p>
+<script>
+const q=new URLSearchParams(location.search),s=+q.get('s');
+document.body.style.cssText+=`width:${q.get('w')}px;height:${q.get('hh')}px;gap:${14*s}px`;
+i.style.width=i.style.height=64*s+'px';h.style.fontSize=34*s+'px';p.style.fontSize=15*s+'px';
+h.innerHTML='Submit URLs to Google<br><em>on autopilot.</em>';p.textContent='Free Chrome extension for Search Console';
+</script></body></html>

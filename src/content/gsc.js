@@ -226,7 +226,7 @@
     if (action === 'markWorker') {
       // Search Console rewrites the title as it navigates: keep ours in front
       // so this background tab is recognisable and doesn't get closed by mistake.
-      const mark = 'GSC Auto Submit is working · leave this tab open';
+      const mark = 'SubmitURL is working · leave this tab open';
       const keep = () => { if (!document.title.startsWith(mark)) document.title = `${mark} · ${document.title}`; };
       keep();
       const t = document.querySelector('title');

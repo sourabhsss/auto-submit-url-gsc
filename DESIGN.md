@@ -1,4 +1,4 @@
-# GSC Auto Submit — Design
+# SubmitURL — Design
 
 Status: **v1, reviewed. See [PLAN.md](PLAN.md)**, which supersedes this file where they differ (architecture, statuses, Library/Queue split, milestones). The state tables in §4.3 and the change rules in §4.7 still apply. Research behind it: [RESEARCH.md](RESEARCH.md).
 
@@ -429,7 +429,7 @@ Critical and high items from the UX review, plus the long Pages list.
 ### 10.7 Medium and low fixes (2026-12-03)
 
 - **Panel only on Search Console.** It's disabled on every other tab and closes when you leave Search Console. The icon on another tab takes you to Search Console instead of opening the panel there.
-- **Worker tab is labelled.** Its title starts "GSC Auto Submit is working · leave this tab open", kept in place while Search Console changes the title.
+- **Worker tab is labelled.** Its title starts "SubmitURL is working · leave this tab open", kept in place while Search Console changes the title.
 - **Pages header.** Sitemap sources collapse to one line (count, last check, refresh, Manage). The full list opens on demand, or by itself when a sitemap fails.
 - **Add hint.** A short line when idle ("URLs or slugs, one per line"), the longer one while the field is focused.
 - **Honest Retry.** When the fix hint says retrying won't change anything (redirect, duplicate, 404, wrong property), the button is a quiet "Retry anyway". When a fix can help, it reads "I fixed it, retry".
