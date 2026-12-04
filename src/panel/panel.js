@@ -12,6 +12,7 @@ import { resolveInput, searchMatch, displayPath } from '../lib/slug.js';
 import { fixHint } from '../lib/hints.js';
 import { buildBackup, parseBackup, restorePlan, summarizeBackup } from '../lib/backup.js';
 import { icon } from './icons.js';
+import { nextAutoAt } from '../lib/schedule.js';
 
 const $ = (id) => document.getElementById(id);
 const STALE_MS = 20000;
@@ -453,12 +454,7 @@ function renderToday() {
   const otherRunning = isRunning() && !running;
   const kids = [];
   const auto = st.settings.schedule.enabled && p.autoRunOn;
-  const nextAuto = () => {
-    const [hh, mm] = String(st.settings.schedule.time).split(':').map(Number);
-    const at = new Date(); at.setHours(hh || 0, mm || 0, 0, 0);
-    if (at <= Date.now() || st.sched.lastRunDay === `${at.getFullYear()}-${at.getMonth() + 1}-${at.getDate()}`) at.setDate(at.getDate() + 1);
-    return at.getTime();
-  };
+  const nextAuto = () => nextAutoAt(st.settings, p, st.sched);
 
   if (running) {
     const r = st.run;
@@ -1199,14 +1195,16 @@ function viewSettings(view) {
     wrap.append(group(propertyLabel(p.propertyId),
       setRow('Run automatically every day', `At ${set.schedule.time} (set below), up to ${S.quotaConfig(set, p).dailyCap} requests, using your Search Console account. Chrome must be open.`,
       sw(p.autoRunOn && set.schedule.enabled, async (v, input) => {
+        const first = new Date(nextAutoAt({ ...set, schedule: { ...set.schedule, enabled: true } }, { ...p, autoRunOn: true, autoArmedAt: Date.now() }, st.sched));
+        const firstDay = first.toDateString() === new Date().toDateString() ? 'today' : 'tomorrow';
         if (v && !(await confirmDialog({
           title: 'Turn on automatic runs?',
-          body: `From now on, at ${set.schedule.time} each day, the extension requests indexing for queued URLs of ${propertyLabel(p.propertyId)}, up to ${S.quotaConfig(set, p).dailyCap} a day, using your Search Console account. Chrome must be open.`,
+          body: `From now on, at ${set.schedule.time} each day, the extension requests indexing for queued URLs of ${propertyLabel(p.propertyId)}, up to ${S.quotaConfig(set, p).dailyCap} a day, using your Search Console account. The first run is ${firstDay} at ${set.schedule.time}. Chrome must be open.`,
           ok: 'Turn on',
         }))) { input.checked = false; return; }
-        // Switching on must never fire immediately because today's time has already passed.
-        if (v) { const [hh, mm] = String(set.schedule.time).split(':').map(Number); const n = new Date(); const at = new Date(n); at.setHours(hh || 0, mm || 0, 0, 0); if (n >= at) await S.set(S.K.scheduler, { lastRunDay: `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`, lastRunAt: Date.now() }); }
-        await upd((x) => { x.autoRunOn = v; });
+        // Arming now means a run time already gone today waits for tomorrow,
+        // and a later one today still runs today (see lib/schedule.js).
+        await upd((x) => { x.autoRunOn = v; if (v) x.autoArmedAt = Date.now(); });
         if (v && !set.schedule.enabled) await save({ schedule: { enabled: true } });
       }, 'Run this property automatically')),
       setRow('Daily limit', `Requests a day for this property. Empty uses the default (${set.quota.dailyCap}).`,
@@ -1229,7 +1227,7 @@ function viewSettings(view) {
 
   wrap.append(group('Automatic runs',
     setRow('Start time', 'Chrome must be open. After sleep, the run starts when the computer wakes (up to 20 hours late).',
-      h('input', { class: 'field', type: 'time', value: set.schedule.time, onchange: (e) => save({ schedule: { time: e.target.value || '10:00' } }) })),
+      h('input', { class: 'field', type: 'time', value: set.schedule.time, onchange: (e) => save({ schedule: { time: e.target.value || '10:00', timeSetAt: Date.now() } }) })),
     setRow('Notifications', 'When a run finishes or needs you. Turn automatic runs on per property, above.', sw(set.run.notify, (v) => save({ run: { notify: v } }), 'Notifications'))));
 
   wrap.append(group('How it runs',

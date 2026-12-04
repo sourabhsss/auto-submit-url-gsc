@@ -49,6 +49,7 @@ globalThis.__GSC_SETTLE_MS = 30;
 const { newProject, projectKey } = await import('../src/lib/storage.js');
 const { newItem } = await import('../src/lib/queue.js');
 const bg = await import('../src/background.js');
+const { nextAutoAt } = await import('../src/lib/schedule.js');
 const send = (msg) => new Promise((r) => listeners[0](msg, {}, r));
 
 const PK = projectKey(0, 'sc-domain:a.com');
@@ -175,14 +176,61 @@ test('sitemap refresh: first import fills the Library only; later new URLs are q
 
 test('scheduler: runs once a day at the set time, catches up after sleep, not before or too late', () => {
   const s = { schedule: { enabled: true, time: '10:00', catchUpHours: 20 } };
+  const p = { autoRunOn: true, autoArmedAt: 0 };
   const at = (h, m = 0, d = 3) => new Date(2026, 11, d, h, m);
-  assert.equal(bg.dueNow(s, {}, at(9, 59)), false);
-  assert.equal(bg.dueNow(s, {}, at(10, 0)), true);
-  assert.equal(bg.dueNow(s, {}, at(15)), true); // woke up at 3pm: catch up
-  assert.equal(bg.dueNow(s, { lastRunDay: '2026-12-3' }, at(15)), false); // already ran today
-  assert.equal(bg.dueNow(s, { lastRunDay: '2026-12-2' }, at(15)), true);
-  assert.equal(bg.dueNow({ schedule: { ...s.schedule, enabled: false } }, {}, at(15)), false);
-  assert.equal(bg.dueNow({ schedule: { ...s.schedule, catchUpHours: 2 } }, {}, at(15)), false);
+  assert.equal(bg.dueFor(s, p, {}, at(9, 59)), false);
+  assert.equal(bg.dueFor(s, p, {}, at(10, 0)), true);
+  assert.equal(bg.dueFor(s, p, {}, at(15)), true); // woke up at 3pm: catch up
+  assert.equal(bg.dueFor(s, { ...p, lastAutoDay: '2026-12-3' }, {}, at(15)), false); // already ran today
+  assert.equal(bg.dueFor(s, { ...p, lastAutoDay: '2026-12-2' }, {}, at(15)), true);
+  assert.equal(bg.dueFor({ schedule: { ...s.schedule, enabled: false } }, p, {}, at(15)), false);
+  assert.equal(bg.dueFor({ schedule: { ...s.schedule, catchUpHours: 2 } }, p, {}, at(15)), false);
+  assert.equal(bg.dueFor(s, { ...p, autoRunOn: false }, {}, at(15)), false);
+});
+
+test('scheduler: turning auto-run on before today\'s time runs today; after it, tomorrow', () => {
+  const s = { schedule: { enabled: true, time: '11:00', catchUpHours: 20 } };
+  const at = (h, m = 0, d = 3) => new Date(2026, 11, d, h, m);
+  // Turned on at 10:00 for 11:00: runs today at 11:00.
+  const on10 = { autoRunOn: true, autoArmedAt: at(10).getTime() };
+  assert.equal(bg.dueFor(s, on10, {}, at(10, 59)), false);
+  assert.equal(bg.dueFor(s, on10, {}, at(11)), true);
+  assert.equal(nextAutoAt(s, on10, {}, at(10)), at(11).getTime());
+  // Turned on at 12:00 for 11:00: never fires straight away, waits for tomorrow.
+  const on12 = { autoRunOn: true, autoArmedAt: at(12).getTime() };
+  assert.equal(bg.dueFor(s, on12, {}, at(12, 15)), false);
+  assert.equal(bg.dueFor(s, on12, {}, at(11, 0, 4)), true);
+  assert.equal(nextAutoAt(s, on12, {}, at(12)), at(11, 0, 4).getTime());
+  // A check earlier today with nothing due (the old shared "ran today" record) doesn't use up today.
+  assert.equal(bg.dueFor(s, on10, { lastRunDay: '2026-12-3' }, at(11)), true);
+  // Turned on at 10:05 while the time was 10:00, then moved to 11:00: runs today at 11:00.
+  const moved = { schedule: { ...s.schedule, timeSetAt: at(10, 6).getTime() } };
+  assert.equal(bg.dueFor(moved, { autoRunOn: true, autoArmedAt: at(10, 5).getTime() }, {}, at(11)), true);
+  // Time moved to one already gone today: waits for tomorrow instead of firing now.
+  const back = { schedule: { ...s.schedule, timeSetAt: at(12).getTime() } };
+  assert.equal(bg.dueFor(back, { autoRunOn: true, autoArmedAt: 0 }, {}, at(12, 15)), false);
+  // Already ran today, then the time moved later: still once a day.
+  assert.equal(bg.dueFor(moved, { autoRunOn: true, autoArmedAt: 0, lastAutoDay: '2026-12-3' }, {}, at(11)), false);
+});
+
+test('scheduler: a check with no property due uses up nothing; each property runs once', async () => {
+  seed(10);
+  env.clicks = [];
+  store.settings.schedule = { enabled: true, time: '00:00', catchUpHours: 24 }; // due right now
+  await bg.runScheduledNow?.();
+  assert.equal(store.scheduler, undefined); // nothing was due, nothing recorded
+  assert.equal(store.projects[PK].lastAutoDay, undefined);
+  store.projects[PK].autoRunOn = true; store.projects[PK].autoArmedAt = 0;
+  await bg.runScheduledNow?.();
+  for (let i = 0; i < 20000 && env.clicks.length < 1; i++) await new Promise((x) => realSetTimeout(x, 0));
+  assert.ok(env.clicks.length >= 1);
+  const day = store.projects[PK].lastAutoDay;
+  assert.ok(day);
+  for (let i = 0; i < 20000 && store.run?.status === 'running'; i++) await new Promise((x) => realSetTimeout(x, 0));
+  const clicks = env.clicks.length;
+  await bg.runScheduledNow?.(); // same day: not again
+  await new Promise((x) => realSetTimeout(x, 50));
+  assert.equal(env.clicks.length, clicks);
 });
 
 test('a new property is never auto-run until the user opts in', async () => {

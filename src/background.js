@@ -14,6 +14,7 @@ import { migrateData } from './lib/migrate.js';
 import { buildBackup } from './lib/backup.js';
 import { discoverSitemaps } from './lib/discover.js';
 import { isSkippableReason } from './lib/hints.js';
+import { dayKey, dueFor } from './lib/schedule.js';
 
 const RUN = 'run';
 const STALE_MS = 20000;
@@ -664,11 +665,12 @@ async function runProject(pk, { trigger = 'manual', dryRun = false, checkOnly = 
 }
 
 /** Run every project that has auto-run on, one after another. */
-async function runAll(trigger, dryRun = false) {
+async function runAll(trigger, dryRun = false, only = null) {
   const projects = await sget(S.K.projects, {});
   const blockedAccounts = new Set();
   for (const [pk, pr] of Object.entries(projects)) {
     if (trigger === 'schedule' && !pr.autoRunOn) continue;
+    if (only && !only.has(pk)) continue;
     if (blockedAccounts.has(pr.authuser)) continue;
     const r = await runProject(pk, { trigger, dryRun });
     if (r.ok === false) break; // something else is running
@@ -747,17 +749,7 @@ export async function autoBackup(force = false) {
 // ------------------------------------------------------------ M1: scheduler
 
 const TICK = 'gsc-tick';
-const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-
-/** Should the daily run start now? Catches up if the laptop was asleep at the set time. */
-export function dueNow(settings, sched, now = new Date()) {
-  if (!settings.schedule.enabled) return false;
-  const [h, m] = String(settings.schedule.time).split(':').map(Number);
-  const at = new Date(now); at.setHours(h || 0, m || 0, 0, 0);
-  if (now < at) return false;
-  if (now - at > settings.schedule.catchUpHours * 3600e3) return false;
-  return sched?.lastRunDay !== dayKey(now);
-}
+export { dueFor };
 
 async function tick() {
   await startup;
@@ -766,9 +758,17 @@ async function tick() {
   const settings = await S.getSettings();
   const sched = await sget(S.K.scheduler, {});
   const now = new Date();
-  if (!dueNow(settings, sched, now)) return;
+  // Each property has its own day: a check with nothing due uses up nothing.
+  const due = [];
+  await S.update(S.K.projects, (all) => {
+    for (const [pk, p] of Object.entries(all || {})) {
+      if (dueFor(settings, p, sched, now)) { p.lastAutoDay = dayKey(now); due.push(pk); }
+    }
+    return all;
+  }, {});
+  if (!due.length) return;
   await S.set(S.K.scheduler, { lastRunDay: dayKey(now), lastRunAt: now.getTime() });
-  await runAll('schedule');
+  await runAll('schedule', false, new Set(due));
 }
 
 export const runScheduledNow = () => tick();
