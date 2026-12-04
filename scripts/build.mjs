@@ -32,6 +32,9 @@ export function firefoxManifest(m) {
       // SubmitURL keeps everything in the browser and sends nothing to us.
       data_collection_permissions: { required: ['none'] },
     },
+    // Not offered on Android (no sidebar there), but the validator checks this
+    // key against Android too: data_collection_permissions needs 142 there.
+    gecko_android: { strict_min_version: '142.0' },
   };
   return out;
 }

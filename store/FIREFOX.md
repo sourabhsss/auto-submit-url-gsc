@@ -76,6 +76,8 @@ To try it without requesting anything: open https://search.google.com/search-con
 
 Permissions: search.google.com is where the add-on works (a content script inspects URLs and clicks "Request indexing" in the user's own signed-in session). "tabs" and "scripting" open Search Console in a background tab and run that automation there. "storage"/"unlimitedStorage" keep the queue locally (large sitemaps), "alarms" runs the optional daily run, "notifications" reports when a run ends. Access to other sites is optional and requested one site at a time, only to read that site's robots.txt and sitemap. "downloads" is optional, for weekly backups.
 
+The same code runs in Chrome. Calls to chrome.sidePanel (flagged by the validator) run only where that API exists, so in Firefox the sidebar_action in the manifest is used instead.
+
 No remote code, no eval, no analytics. The add-on makes no network requests other than to search.google.com and, if the user allows it, to the user's own site. The code is not minified; the repository is public: https://github.com/sourabhsss/auto-submit-url-gsc
 ```
 
