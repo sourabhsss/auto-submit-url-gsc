@@ -14,6 +14,12 @@ import { buildBackup, parseBackup, restorePlan, summarizeBackup } from '../lib/b
 import { icon } from './icons.js';
 import { nextAutoAt } from '../lib/schedule.js';
 
+// Firefox runs the same code; a few things differ (no site favicons, wording).
+const IS_FIREFOX = chrome.runtime.getURL('').startsWith('moz-extension:');
+const BROWSER = IS_FIREFOX ? 'Firefox' : 'Chrome';
+const isExtUrl = (url) => /^(chrome|moz)-extension:/.test(url || '');
+const GSC_ORIGIN = 'https://search.google.com/*';
+
 const $ = (id) => document.getElementById(id);
 const STALE_MS = 20000;
 
@@ -80,7 +86,7 @@ async function detectGsc() {
   try {
     let [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     // Opened as a page (not a side panel): look at the most recently used Search Console tab instead.
-    if (!tab?.url || tab.url.startsWith('chrome-extension://')) {
+    if (!tab?.url || isExtUrl(tab.url)) {
       const all = await chrome.tabs.query({ url: 'https://search.google.com/*' });
       tab = all.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0] || tab;
     }
@@ -135,6 +141,7 @@ const hostOf = (p) => { try { return new URL(baseHost(p)).host; } catch { return
 function favicon(propertyId, cls = '') {
   const label = propertyLabel(propertyId);
   const box = h('span', { class: `fav ${cls}`, 'aria-hidden': 'true' }, label.replace(/^www\./, '')[0] || '?');
+  if (IS_FIREFOX) return box; // Firefox has no favicon service for extensions: the letter stays.
   try {
     const host = propertyId.startsWith('sc-domain:') ? `https://${propertyId.slice(10)}` : new URL(propertyId).origin;
     const img = h('img', { alt: '', src: chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(host)}&size=32`) });
@@ -279,6 +286,14 @@ function renderBanners() {
   const box = $('banners');
   box.replaceChildren();
   if (st.ui.tab === 'settings') return;
+  // Firefox lets people take back site access after install; without it nothing can run.
+  if (st.gscAccess === false) {
+    box.append(notice('error', 'Allow Search Console', `SubmitURL needs access to search.google.com to request indexing. ${BROWSER} will ask you once.`,
+      [btn('sm', 'Allow access', async () => {
+        try { st.gscAccess = await chrome.permissions.request({ origins: [GSC_ORIGIN] }); } catch { /* ignore */ }
+        render(true);
+      })]));
+  }
   const g = st.gsc;
   const p = proj();
   const a = st.attention[st.ui.pk];
@@ -303,7 +318,7 @@ function renderBanners() {
   }
   const stoppedAt = st.run?.heartbeatAt || st.run?.startedAt || 0;
   if (isInterrupted() && !st.run.dismissed && Date.now() - stoppedAt < 24 * 3600e3) {
-    box.append(notice('warn', 'Run stopped early', `A run stopped ${ago(stoppedAt)} because Chrome or the extension closed. The rest stays queued, and URLs already clicked are never requested twice.`,
+    box.append(notice('warn', 'Run stopped early', `A run stopped ${ago(stoppedAt)} because ${BROWSER} or the extension closed. The rest stays queued, and URLs already clicked are never requested twice.`,
       [btn('ghost sm', 'Dismiss', () => S.update(S.K.run, (r) => (r ? { ...r, dismissed: true } : r), null))]));
   }
 }
@@ -1239,13 +1254,13 @@ function viewSettings(view) {
   if (p) {
     const upd = (fn) => S.update(S.K.projects, (all) => { fn(all[st.ui.pk]); return all; }, {});
     wrap.append(group(propertyLabel(p.propertyId),
-      setRow('Run automatically every day', `Up to ${S.quotaConfig(set, p).dailyCap} requests a day at the start time below, using your Search Console account. Chrome must be open.`,
+      setRow('Run automatically every day', `Up to ${S.quotaConfig(set, p).dailyCap} requests a day at the start time below, using your Search Console account. ${BROWSER} must be open.`,
       sw(p.autoRunOn && set.schedule.enabled, async (v, input) => {
         const first = new Date(nextAutoAt({ ...set, schedule: { ...set.schedule, enabled: true } }, { ...p, autoRunOn: true, autoArmedAt: Date.now() }, st.sched));
         const firstDay = first.toDateString() === new Date().toDateString() ? 'today' : 'tomorrow';
         if (v && !(await confirmDialog({
           title: 'Turn on automatic runs?',
-          body: `From now on, at ${set.schedule.time} each day, the extension requests indexing for queued URLs of ${propertyLabel(p.propertyId)}, up to ${S.quotaConfig(set, p).dailyCap} a day, using your Search Console account. The first run is ${firstDay} at ${set.schedule.time}. Chrome must be open.`,
+          body: `From now on, at ${set.schedule.time} each day, the extension requests indexing for queued URLs of ${propertyLabel(p.propertyId)}, up to ${S.quotaConfig(set, p).dailyCap} a day, using your Search Console account. The first run is ${firstDay} at ${set.schedule.time}. ${BROWSER} must be open.`,
           ok: 'Turn on',
         }))) { input.checked = false; return; }
         // Arming now means a run time already gone today waits for tomorrow,
@@ -1349,7 +1364,7 @@ function dataGroup() {
     if (on) {
       let ok = false;
       try { ok = await chrome.permissions.request({ permissions: ['downloads'] }); } catch { /* ignore */ }
-      if (!ok) { input.checked = false; return say('Chrome needs your OK to save backup files to Downloads.', 'bad'); }
+      if (!ok) { input.checked = false; return say(`${BROWSER} needs your OK to save backup files to Downloads.`, 'bad'); }
       await S.update(S.K.settings, (x) => ({ ...x, backup: { auto: true } }), {});
       const r = await ask({ type: 'backup:run' });
       say(r?.file ? `Saved ${r.file}` : (r?.error || 'Weekly backup is on'), r?.error ? 'bad' : 'ok');
@@ -1396,6 +1411,7 @@ async function render(reload = true) {
   rendering = true;
   try {
     if (reload) {
+      st.gscAccess = await chrome.permissions.contains({ origins: [GSC_ORIGIN] }).catch(() => true);
       await detectGsc();
       // Follow Search Console: when the property in the tab changes to a known project, switch to it.
       const gpk = st.gsc ? pkOf(st.gsc) : null;
@@ -1441,7 +1457,7 @@ let lastUrl = '';
 setInterval(async () => {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const all = tab?.url?.startsWith('chrome-extension://') ? await chrome.tabs.query({ url: 'https://search.google.com/*' }) : [tab];
+    const all = isExtUrl(tab?.url) ? await chrome.tabs.query({ url: 'https://search.google.com/*' }) : [tab];
     const sig = all.map((t) => t?.url).join('|');
     if (sig !== lastUrl) { lastUrl = sig; soon(); }
   } catch { /* ignore */ }

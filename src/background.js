@@ -830,11 +830,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return false;
 });
 
-// The panel lives only on Search Console tabs. Clicking the icon anywhere else
-// takes you to Search Console (an open tab if there is one) instead.
+// Firefox has no side panel; the panel opens in its sidebar instead, which
+// belongs to the window rather than to one tab.
+const sidebar = chrome.sidePanel ? null : (globalThis.browser?.sidebarAction || chrome.sidebarAction || null);
+
+// Chrome: the panel lives only on Search Console tabs. Clicking the icon
+// anywhere else takes you to Search Console (an open tab if there is one).
 chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: false }).catch(() => {});
 chrome.action?.onClicked?.addListener((tab) => {
   if (!tab?.id) return;
+  if (sidebar) {
+    // open() only works inside the click, so it goes first.
+    sidebar.open().catch(() => {});
+    if (!isGsc(tab.url)) goToSearchConsole(tab).catch(() => {});
+    return;
+  }
   if (isGsc(tab.url)) {
     // open() only works inside the click, so nothing is awaited before it.
     chrome.sidePanel.setOptions({ tabId: tab.id, path: 'src/panel/panel.html', enabled: true }).catch(() => {});
@@ -860,6 +870,7 @@ async function goToSearchConsole(from) {
 
 const isGsc = (url) => /^https:\/\/search\.google\.com\//.test(url || '');
 async function syncPanel(tabId, url) {
+  if (!chrome.sidePanel) return;
   try {
     if (isGsc(url)) await chrome.sidePanel.setOptions({ tabId, path: 'src/panel/panel.html', enabled: true });
     else await chrome.sidePanel.setOptions({ tabId, enabled: false });

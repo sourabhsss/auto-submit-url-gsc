@@ -1,5 +1,6 @@
 .chrome-test/
 
-# Chrome Web Store upload (rebuild with: zip -qr store/submiturl-<ver>.zip manifest.json icons src)
+# Store uploads (rebuild with: node scripts/build.mjs)
 store/*.zip
 .DS_Store
+build/
