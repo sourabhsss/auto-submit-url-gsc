@@ -100,6 +100,9 @@ function until(ts) {
   if (hrs < 24) return `in ${hrs}h ${m % 60}m`;
   return `in ${Math.round(hrs / 24)} days`;
 }
+const cfgOf = (project) => S.quotaConfig(st.settings, project);
+// The limit counts the last 24 hours unless it resets at a fixed time each day.
+const usedWindow = (cfg) => (cfg.resetMode === 'rolling' ? 'requests used in the last 24 h' : 'requests used today');
 const ago = (ts) => {
   const m = Math.round((Date.now() - ts) / 60000);
   if (m < 1) return 'just now';
@@ -220,7 +223,7 @@ function renderAppBar() {
       const x = st.projects[k];
       const live = g && pkOf(g) === k;
       const a = st.all[k];
-      const sub = a ? [`${a.waiting} queued · ${a.u.used}/${a.u.cap} today`, multiAccount() ? ` · acct ${x.authuser || 0}` : '', a.needs ? ' · ' : '', a.needs ? h('span', { class: 'needs-n' }, `${a.needs} need you`) : null].filter(Boolean) : [propType(x.propertyId)];
+      const sub = a ? [`${a.waiting} queued · ${a.u.used}/${a.u.cap} ${cfgOf(x).resetMode === 'rolling' ? 'in 24 h' : 'today'}`, multiAccount() ? ` · acct ${x.authuser || 0}` : '', a.needs ? ' · ' : '', a.needs ? h('span', { class: 'needs-n' }, `${a.needs} need you`) : null].filter(Boolean) : [propType(x.propertyId)];
       return h('button', { class: 'menu-item', 'aria-current': k === st.ui.pk ? 'true' : null, onclick: () => pick(k) },
         favicon(x.propertyId, 'sm'),
         h('span', { class: 'names' }, h('div', { class: 't' }, propertyLabel(x.propertyId)),
@@ -298,8 +301,9 @@ function renderBanners() {
   if (p?.lastmodUnreliable) {
     box.append(notice('info', 'Sitemap', 'This sitemap marks almost every page as changed on every build, so changed-page detection is off for it.'));
   }
-  if (isInterrupted() && !st.run.dismissed) {
-    box.append(notice('warn', 'Run stopped early', 'Chrome or the extension restarted. The rest stays queued, and URLs already clicked are never requested twice.',
+  const stoppedAt = st.run?.heartbeatAt || st.run?.startedAt || 0;
+  if (isInterrupted() && !st.run.dismissed && Date.now() - stoppedAt < 24 * 3600e3) {
+    box.append(notice('warn', 'Run stopped early', `A run stopped ${ago(stoppedAt)} because Chrome or the extension closed. The rest stays queued, and URLs already clicked are never requested twice.`,
       [btn('ghost sm', 'Dismiss', () => S.update(S.K.run, (r) => (r ? { ...r, dismissed: true } : r), null))]));
   }
 }
@@ -470,11 +474,11 @@ function renderToday() {
     return todayBox.replaceChildren(...kids);
   }
 
-  kids.push(h('div', { class: 'today-head' }, h('span', { class: 'eyebrow' }, 'Today'),
+  kids.push(h('div', { class: 'today-head' }, h('span', { class: 'eyebrow' }, cfg.resetMode === 'rolling' ? 'Last 24 hours' : 'Today'),
     h('button', { class: 'linkish small', onclick: openSettings, title: auto ? `Every day at ${st.settings.schedule.time}. Change in settings` : 'Change in settings', 'aria-label': `Automatic runs ${auto ? `on, next ${until(nextAuto())}` : 'off'}. Open settings` }, auto ? `Auto-run ${until(nextAuto())}` : 'Auto-run off')));
   kids.push(h('div', { class: 'count' },
     h('span', { class: 'big' }, String(u.used), h('span', {}, `/${u.cap}`)),
-    h('span', { class: 'lbl' }, u.blocked ? 'requests used · paused by Google · ' : `requests used today${u.remaining ? ` · ${u.remaining} left` : ''} · `,
+    h('span', { class: 'lbl' }, `${usedWindow(cfg)}${u.blocked ? ' · paused by Google' : u.remaining ? ` · ${u.remaining} left` : ''} · `,
       h('button', { class: 'linkish', onclick: explainLimit }, 'What counts?'))));
   kids.push(meter(u.used, u.cap, { blocked: u.blocked }));
 
@@ -773,7 +777,7 @@ function queueRow(it, section, mark) {
     retry: it.lastMessage || RESULT_LABEL[it.lastResult] || '',
     requested: it.updatedSinceRequest ? 'Page changed since' : it.lastResult === 'recheck' ? it.lastMessage : '',
     indexed: it.indexedAt ? `Found on Google ${ago(it.indexedAt)}` : it.google?.reason || '',
-    needs: it.google?.reason || it.lastMessage || RESULT_LABEL[it.lastResult] || '',
+    needs: needsSummary(it).text,
   }[it.status];
 
   if (st.qselect) {
@@ -792,8 +796,36 @@ function queueRow(it, section, mark) {
         it.priority === 'low' && pending ? h('span', { class: 'flag' }, 'Low') : null),
       h('span', { class: 'li-meta' }, ['needs', 'indexed'].includes(it.status) || (it.status === 'queued' && section === 'next') ? null : h('span', { class: `st k-${it.status}` }, status), why ? h('span', { class: `why ${it.status === 'needs' ? 'st-text-needs' : ''}` }, why) : null)),
     icon('chevron', 'chev')));
+  if (it.status === 'needs' && !open) {
+    const n = needsSummary(it);
+    row.append(h('div', { class: 'li-quick' }, btn('sm', n.label, () => needsAction(it, n.act))));
+  }
   if (open) row.append(queueDetail(it));
   return row;
+}
+
+// What a "Needs you" URL needs, in our words, and the one action that helps.
+// Google's own status ("Discovered – currently not indexed") stays in the details.
+function needsSummary(it) {
+  const g = it.google?.reason;
+  const r = it.lastResult;
+  if (r === 'not_in_property') return { text: 'Not in this Search Console property', label: 'Remove', act: 'remove' };
+  if (r === 'skipped') return { text: `Skipped: ${g || 'Google flagged this page'}. Requesting won't help until it's fixed.`, label: 'Remove', act: 'remove' };
+  if (r === 'rejected') return { text: `Google rejected the request${g ? `: ${g}` : ''}`, label: 'I fixed it, retry', act: 'retry' };
+  if (r === 'recheck') return { text: `Requested 2 weeks ago, still not on Google${g ? `: ${g}` : ''}`, label: 'Request again', act: 'retry' };
+  if (/^Gave up/.test(it.lastMessage || '')) return { text: "Didn't go through after 3 tries", label: 'Retry', act: 'retry' };
+  if (['unknown', 'timeout'].includes(r)) return { text: "Search Console didn't confirm this request", label: 'Retry', act: 'retry' };
+  if (r === 'error') return { text: "Didn't go through: Search Console showed an error", label: 'Retry', act: 'retry' };
+  return { text: it.lastMessage || g || RESULT_LABEL[r] || 'Needs a look', label: 'Retry', act: 'retry' };
+}
+
+async function needsAction(it, act) {
+  if (act === 'remove') {
+    const before = st.queue[it.url];
+    await mutateQueue((q) => { delete q[it.url]; });
+    return snack('Removed from the queue', { action: 'Undo', onAction: () => mutateQueue((q) => { q[it.url] = before; }) });
+  }
+  return undoable([it.url], (q) => { q[it.url] = requeue(q[it.url]); }, 'Back in the queue');
 }
 
 function queueDetail(it) {
@@ -1207,7 +1239,7 @@ function viewSettings(view) {
   if (p) {
     const upd = (fn) => S.update(S.K.projects, (all) => { fn(all[st.ui.pk]); return all; }, {});
     wrap.append(group(propertyLabel(p.propertyId),
-      setRow('Run automatically every day', `At ${set.schedule.time} (set below), up to ${S.quotaConfig(set, p).dailyCap} requests, using your Search Console account. Chrome must be open.`,
+      setRow('Run automatically every day', `Up to ${S.quotaConfig(set, p).dailyCap} requests a day at the start time below, using your Search Console account. Chrome must be open.`,
       sw(p.autoRunOn && set.schedule.enabled, async (v, input) => {
         const first = new Date(nextAutoAt({ ...set, schedule: { ...set.schedule, enabled: true } }, { ...p, autoRunOn: true, autoArmedAt: Date.now() }, st.sched));
         const firstDay = first.toDateString() === new Date().toDateString() ? 'today' : 'tomorrow';
@@ -1221,6 +1253,8 @@ function viewSettings(view) {
         await upd((x) => { x.autoRunOn = v; if (v) x.autoArmedAt = Date.now(); });
         if (v && !set.schedule.enabled) await save({ schedule: { enabled: true } });
       }, 'Run this property automatically')),
+      setRow('Start time', 'The same time for all your properties. After sleep, the run starts when the computer wakes (up to 20 hours late).',
+        h('input', { class: 'field', type: 'time', value: set.schedule.time, 'aria-label': 'Start time for automatic runs', onchange: (e) => save({ schedule: { time: e.target.value || '10:00', timeSetAt: Date.now() } }) })),
       setRow('Daily limit', `Requests a day for this property. Empty uses the default (${set.quota.dailyCap}).`,
         h('input', { class: 'field', type: 'number', min: 0, value: p.dailyCap || '', placeholder: String(set.quota.dailyCap), onchange: (e) => upd((x) => { x.dailyCap = num(e.target.value); }) })),
       setRow('New pages in the sitemap', null, sel(p.rules.newToQueue ? 'queue' : 'library', [['queue', 'Add to the queue'], ['library', 'Only list them']], (v) => upd((x) => { x.rules.newToQueue = v === 'queue'; }))),
@@ -1239,10 +1273,8 @@ function viewSettings(view) {
     setRow('Limit resets', null, sel(set.quota.resetMode, [['rolling', '24 h after each request'], ['fixed', `Daily at ${set.quota.resetHour}:00 Pacific`]], (v) => save({ quota: { resetMode: v } }))),
     setRow('Count the limit', null, sel(set.quota.scope, [['property', 'Per property'], ['account', 'Per Google account']], (v) => save({ quota: { scope: v } })))));
 
-  wrap.append(group('Automatic runs',
-    setRow('Start time', 'Chrome must be open. After sleep, the run starts when the computer wakes (up to 20 hours late).',
-      h('input', { class: 'field', type: 'time', value: set.schedule.time, onchange: (e) => save({ schedule: { time: e.target.value || '10:00', timeSetAt: Date.now() } }) })),
-    setRow('Notifications', 'When a run finishes or needs you. Turn automatic runs on per property, above.', sw(set.run.notify, (v) => save({ run: { notify: v } }), 'Notifications'))));
+  wrap.append(group('Notifications',
+    setRow('Notifications', 'When a run finishes or needs you.', sw(set.run.notify, (v) => save({ run: { notify: v } }), 'Notifications'))));
 
   wrap.append(group('How it runs',
     setRow('Skip pages already on Google', 'They don\'t use a request.', sw(set.run.skipIndexed, (v) => save({ run: { skipIndexed: v } }), 'Skip pages already on Google')),

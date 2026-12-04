@@ -231,6 +231,7 @@ p { margin: 0; }
 .flag.low { background: none; box-shadow: inset 0 0 0 1px var(--field); color: var(--faint); }
 .chev { flex: none; margin-top: 2px; color: var(--dim); transition: transform .15s; width: 16px; height: 16px; }
 .li.open .chev { transform: rotate(180deg); }
+.li-quick { padding: 0 0 12px; margin-top: -4px; }
 .li-detail { padding: 0 0 14px 30px; display: flex; flex-direction: column; gap: 10px; }
 .li-detail dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 12.5px; }
 .li-detail dt { font: 500 10.5px/1.75 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
@@ -294,7 +295,7 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 .field:focus { outline: none; border-color: var(--ink); }
 select.field { padding-right: 6px; max-width: 100%; }
 input.field[type="number"] { width: 76px; font-variant-numeric: tabular-nums; }
-input.field[type="time"] { width: 112px; }
+input.field[type="time"] { width: 128px; padding-right: 8px; flex: none; }
 textarea.field { height: auto; min-height: 76px; padding: 8px 12px; resize: vertical; width: 100%; font: 400 12.5px/1.5 var(--mono); }
 input.field.full { width: 100%; font: 400 12.5px/1 var(--mono); }
 
