@@ -107,3 +107,7 @@ node --test tests/*.test.js
 UI preview without loading the extension: serve the folder (`python3 -m http.server 8765 --bind 127.0.0.1`) and open `/tests/fixtures/panel-preview.html?state=full|running|checking|blocked|usedup|empty|nosm|newprop|fresh|preview|two&tab=queue|library|activity`.
 
 `tests/fixtures/mock-gsc.html` is a hand-made stand-in used for a smoke test only. It is replaced by real captures after M0.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
