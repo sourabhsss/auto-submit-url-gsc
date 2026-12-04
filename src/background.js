@@ -610,9 +610,10 @@ async function runProject(pk, { trigger = 'manual', dryRun = false, checkOnly = 
 
       if (result.kind === 'quota_exceeded') { stopReason = 'quota_hit'; break; }
       if (silent >= 2) {
-        // Google stopped answering after we request: that is how a used-up quota often looks.
-        if (!dryRun) await S.update(S.K.quota(scope), (st) => recordQuotaHit(st, cfgQ, now), emptyQuotaState());
-        stopReason = 'quota_silent';
+        // Search Console didn't confirm two requests in a row. That isn't proof
+        // the limit is used up, so stop for now without blocking the property;
+        // those URLs are looked up again later instead of being requested twice.
+        stopReason = 'no_answer';
         break;
       }
       if (result.kind === 'signed_out') { stopReason = 'signed_out'; break; }
@@ -629,13 +630,13 @@ async function runProject(pk, { trigger = 'manual', dryRun = false, checkOnly = 
 
     // Requests used up (or nothing left): spend the rest of the run on looking
     // at what we requested earlier. Inspection costs no quota.
-    if (!dryRun && (checkOnly || ['empty', 'quota', 'quota_hit', 'quota_silent'].includes(stopReason))) {
+    if (!dryRun && (checkOnly || ['empty', 'quota', 'quota_hit', 'quota_silent', 'no_answer'].includes(stopReason))) {
       const blocked = await recheckRequested(pk, project, settings, { force: checkOnly });
       if (blocked) stopReason = blocked;
       else if (checkOnly) stopReason = 'checked';
     }
 
-    const needsYou = { signed_out: 'Sign in to Google, then run again.', captcha: 'Google showed a CAPTCHA. Open Search Console, solve it, then run again.', no_access: 'This account cannot open the property.', non_english: 'Set Search Console to English.', errors: 'Several URLs failed in a row. Check the Activity tab.' };
+    const needsYou = { signed_out: 'Sign in to Google, then run again.', captcha: 'Google showed a CAPTCHA. Open Search Console, solve it, then run again.', no_access: 'This account cannot open the property.', non_english: 'Set Search Console to English.', errors: 'Several URLs failed in a row. Check the Activity tab.', no_answer: 'Search Console did not confirm the last 2 requests. Stopped for now; they will be checked again.' };
     if (needsYou[stopReason] && !dryRun) {
       const value = { kind: stopReason, message: needsYou[stopReason] };
       if (stopReason === 'signed_out') {
@@ -648,7 +649,7 @@ async function runProject(pk, { trigger = 'manual', dryRun = false, checkOnly = 
     await step(`Finished: ${stopReason}`);
     if (!dryRun && run.done) {
       const sent = run.tally.submitted || 0;
-      await notify(`${propertyLabel(project.propertyId)}: ${sent} URL${sent === 1 ? '' : 's'} requested`, needsYou[stopReason] || (stopReason === 'quota' || stopReason === 'quota_hit' || stopReason === 'quota_silent' ? 'Daily limit reached. The rest will go out next time.' : 'Done.') + (run.tally.nowIndexed ? ` ${run.tally.nowIndexed} earlier request${run.tally.nowIndexed === 1 ? ' is' : 's are'} on Google now.` : ''), pk);
+      await notify(`${propertyLabel(project.propertyId)}: ${sent} URL${sent === 1 ? '' : 's'} requested`, needsYou[stopReason] || (stopReason === 'quota' ? 'Daily limit reached. The rest will go out next time.' : stopReason === 'quota_hit' ? 'Search Console said "Quota exceeded". It will try again later.' : 'Done.') + (run.tally.nowIndexed ? ` ${run.tally.nowIndexed} earlier request${run.tally.nowIndexed === 1 ? ' is' : 's are'} on Google now.` : ''), pk);
     }
   } catch (e) {
     const stopped = e.message === 'stopped';

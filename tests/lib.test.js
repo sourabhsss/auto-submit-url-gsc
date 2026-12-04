@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSitemap, fetchSitemapTree } from '../src/lib/sitemap.js';
-import { quotaUsage, recordSuccess, recordQuotaHit, emptyQuotaState, nextFixedReset, DEFAULT_QUOTA } from '../src/lib/quota.js';
+import { quotaUsage, recordSuccess, recordQuotaHit, emptyQuotaState, nextFixedReset, DEFAULT_QUOTA, clearBlock } from '../src/lib/quota.js';
 import { urlInProperty, parseGscLocation, gscLinks, normalizeUrl } from '../src/lib/util.js';
 
 test('parseSitemap: urlset, index, entities, CDATA', () => {
@@ -27,18 +27,44 @@ test('fetchSitemapTree follows indexes, dedupes, reports errors', async () => {
   assert.equal(r.errors.length, 1);
 });
 
-test('quota: rolling window, hit blocks until oldest request frees', () => {
-  const cfg = { ...DEFAULT_QUOTA, resetMode: 'rolling', dailyCap: 3 };
+test('quota: "Quota exceeded" pauses 1h, then 4h, and only a third hit in a row waits for the reset', () => {
+  const cfg = { ...DEFAULT_QUOTA, resetMode: 'rolling', dailyCap: 30 };
+  const H = 3600e3;
   const now = Date.UTC(2026, 11, 3, 12);
   let s = emptyQuotaState();
-  for (const h of [1, 2, 3]) s = recordSuccess(s, now - h * 3600e3);
-  let q = quotaUsage(s, cfg, now);
-  assert.equal(q.used, 3); assert.equal(q.remaining, 0);
+  for (const h of [1, 2, 3, 4, 5]) s = recordSuccess(s, now - h * 60e3);
+  // First hit: an hour, not a day (Google also says this for a burst).
   s = recordQuotaHit(s, cfg, now);
-  q = quotaUsage(s, cfg, now);
+  let q = quotaUsage(s, cfg, now);
   assert.equal(q.blocked, true);
-  assert.equal(q.blockedUntil, now - 3 * 3600e3 + 24 * 3600e3);
-  assert.equal(q.observedCap, 3);
+  assert.equal(q.blockedUntil, now + H);
+  assert.equal(q.observedCap, null); // one hit doesn't prove the limit
+  assert.equal(quotaUsage(s, cfg, now + H + 1).blocked, false);
+  // Second hit in a row: four hours.
+  s = recordQuotaHit(s, cfg, now + H + 60e3);
+  assert.equal(quotaUsage(s, cfg, now + H + 60e3).blockedUntil, now + H + 60e3 + 4 * H);
+  // Third in a row: wait for the oldest request to free up, as before.
+  const t3 = now + 6 * H;
+  s = recordQuotaHit(s, cfg, t3);
+  q = quotaUsage(s, cfg, t3);
+  assert.equal(q.blockedUntil, now - 5 * 60e3 + 24 * H);
+  assert.equal(q.observedCap, 5);
+});
+
+test('quota: a request that goes through resets the back-off', () => {
+  const cfg = { ...DEFAULT_QUOTA, resetMode: 'rolling', dailyCap: 30 };
+  const now = Date.UTC(2026, 11, 3, 12);
+  let s = recordQuotaHit(emptyQuotaState(), cfg, now);
+  s = recordSuccess(s, now + 2 * 3600e3); // worked after the pause
+  s = recordQuotaHit(s, cfg, now + 3 * 3600e3);
+  assert.equal(quotaUsage(s, cfg, now + 3 * 3600e3).blockedUntil, now + 4 * 3600e3); // 1h again
+});
+
+test('quota: clearBlock lifts the pause (Try now)', () => {
+  const cfg = { ...DEFAULT_QUOTA, resetMode: 'rolling', dailyCap: 30 };
+  const now = Date.UTC(2026, 11, 3, 12);
+  const s = clearBlock(recordQuotaHit(emptyQuotaState(), cfg, now));
+  assert.equal(quotaUsage(s, cfg, now).blocked, false);
 });
 
 test('quota: fixed reset 13:00 Pacific (DST aware)', () => {

@@ -110,7 +110,8 @@ export function quotaUsage(state, cfg, now = Date.now()) {
 }
 
 export function observedCap(state) {
-  const withUse = (state?.hits || []).filter((h) => h.used > 0);
+  // Only a hit that ended a streak of three counts as a real daily limit.
+  const withUse = (state?.hits || []).filter((h) => h.used > 0 && h.final);
   return withUse.length ? withUse[withUse.length - 1].used : null;
 }
 
@@ -126,18 +127,33 @@ export function recordSuccess(state, now = Date.now()) {
   return prune(state, now);
 }
 
+/**
+ * Search Console said "Quota exceeded". Google's message is not always the
+ * daily limit: it also shows it for a burst of requests, and people can often
+ * request again a few hours later. So the first hit pauses for an hour, a
+ * second in a row for four hours, and only a third in a row waits for the
+ * window to reset. A request that goes through in between starts over.
+ */
+export const BACKOFF_MS = [60 * 60 * 1000, 4 * 60 * 60 * 1000];
+
+export function hitStreak(state, now = Date.now()) {
+  const lastSent = Math.max(0, ...(state?.sent || []));
+  return (state?.hits || []).filter((h) => h.at > lastSent && h.at > now - DAY).length;
+}
+
 export function recordQuotaHit(state, cfg, now = Date.now()) {
   state = structuredClone(state || emptyQuotaState());
   const start = windowStart(cfg, now);
   const inWindow = state.sent.filter((t) => t >= start && t <= now);
   state.hits.push({ at: now, used: inWindow.length });
-  if (cfg.resetMode === 'rolling') {
-    state.blockedUntil = inWindow.length
-      ? Math.max(Math.min(...inWindow) + DAY, now + 60 * 60 * 1000)
-      : now + 6 * 60 * 60 * 1000;
-  } else {
-    state.blockedUntil = nextFixedReset(now, cfg.resetHour, cfg.resetTz);
-  }
+  const streak = hitStreak(state, now); // includes this hit
+  let until;
+  if (streak <= BACKOFF_MS.length) until = now + BACKOFF_MS[streak - 1];
+  else if (cfg.resetMode === 'rolling') {
+    until = inWindow.length ? Math.max(Math.min(...inWindow) + DAY, now + 60 * 60 * 1000) : now + 6 * 60 * 60 * 1000;
+  } else until = nextFixedReset(now, cfg.resetHour, cfg.resetTz);
+  if (streak > BACKOFF_MS.length) state.hits[state.hits.length - 1].final = true;
+  state.blockedUntil = until;
   return prune(state, now);
 }
 

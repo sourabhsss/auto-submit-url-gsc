@@ -90,7 +90,7 @@ test('stops at the daily cap, leaves the rest queued, and a second run does noth
   assert.deepEqual(env.clicks, []);
 });
 
-test('Google says quota exceeded: URL keeps its place, project blocks until reset', async () => {
+test('Google says quota exceeded: URL keeps its place, project pauses', async () => {
   seed(10);
   env.answer = 'quota';
   const run = await runProject();
@@ -103,7 +103,7 @@ test('Google says quota exceeded: URL keeps its place, project blocks until rese
   assert.deepEqual(env.clicks, []); // blocked: no more requests today
 });
 
-test('Google goes silent twice after a click: treated as quota reached, nothing retried', async () => {
+test('Google goes silent twice after a click: stops without blocking the property, nothing retried', async () => {
   seed(10);
   env.answer = 'silent';
   const realNow = Date.now;
@@ -112,12 +112,12 @@ test('Google goes silent twice after a click: treated as quota reached, nothing 
   Date.now = () => (t += 40000);
   try {
     const run = await runProject();
-    assert.equal(run.result.stopReason, 'quota_silent');
+    assert.equal(run.result.stopReason, 'no_answer');
   } finally { Date.now = realNow; }
   assert.equal(env.clicks.length, 2);
   assert.equal(q()[urls[0]].status, 'needs'); // outcome unknown: never auto-retried
   assert.equal(q()[urls[2]].status, 'queued');
-  assert.ok(store[`quota:${PK}`].blockedUntil > 0);
+  assert.ok(!(store[`quota:${PK}`]?.blockedUntil > 0)); // silence isn't proof of the limit
 });
 
 test('already indexed, and redirects, use no quota', async () => {

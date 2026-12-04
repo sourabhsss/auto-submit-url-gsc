@@ -5,7 +5,7 @@
 
 import * as S from '../lib/storage.js';
 import { parseGscLocation, propertyLabel, csvEscape, gscLinks } from '../lib/util.js';
-import { quotaUsage, emptyQuotaState } from '../lib/quota.js';
+import { quotaUsage, emptyQuotaState, clearBlock } from '../lib/quota.js';
 import { RESULT_LABEL, newItem, compareItems, etaLabel, requeue, summarize, nextBatch } from '../lib/queue.js';
 import { newLibraryItem } from '../lib/library.js';
 import { resolveInput, searchMatch, displayPath } from '../lib/slug.js';
@@ -181,8 +181,9 @@ function confirmDialog({ title, body, ok = 'OK', danger = false }) {
 
 const STOP_NOTE = {
   quota: 'Stopped at your daily limit.',
-  quota_hit: "Search Console said the daily quota is used up.",
-  quota_silent: 'Search Console stopped answering after requests, which usually means the quota is used up.',
+  quota_hit: 'Search Console said "Quota exceeded".',
+  quota_silent: 'Search Console stopped answering after requests.',
+  no_answer: "Search Console didn't confirm the last 2 requests. Stopped for now; they'll be looked up again.",
   signed_out: 'Stopped: signed out of Google.',
   captcha: 'Stopped: Google showed a CAPTCHA.',
   no_access: "Stopped: this account can't open the property.",
@@ -473,12 +474,15 @@ function renderToday() {
     h('button', { class: 'linkish small', onclick: openSettings, title: auto ? `Every day at ${st.settings.schedule.time}. Change in settings` : 'Change in settings', 'aria-label': `Automatic runs ${auto ? `on, next ${until(nextAuto())}` : 'off'}. Open settings` }, auto ? `Auto-run ${until(nextAuto())}` : 'Auto-run off')));
   kids.push(h('div', { class: 'count' },
     h('span', { class: 'big' }, String(u.used), h('span', {}, `/${u.cap}`)),
-    h('span', { class: 'lbl' }, u.blocked ? 'Google stopped requests for today' : `requests used today${u.remaining ? ` · ${u.remaining} left` : ''} · `,
+    h('span', { class: 'lbl' }, u.blocked ? 'requests used · paused by Google · ' : `requests used today${u.remaining ? ` · ${u.remaining} left` : ''} · `,
       h('button', { class: 'linkish', onclick: explainLimit }, 'What counts?'))));
   kids.push(meter(u.used, u.cap, { blocked: u.blocked }));
 
   const facts = [];
-  if (u.blocked) facts.push(h('span', { class: 'hot' }, `Daily limit reached in Search Console. Next try ${until(u.blockedUntil)}.`));
+  if (u.blocked) {
+    facts.push(h('span', { class: 'hot' }, `Search Console said "Quota exceeded". Trying again ${until(u.blockedUntil)}.`));
+    facts.push(h('span', {}, 'If you can still request indexing by hand, ', h('button', { class: 'linkish', onclick: tryNow }, 'try now'), '.'));
+  }
   else if (u.resetsAt && u.used) facts.push(u.remaining ? `Oldest request frees up ${until(u.resetsAt)}.` : `Limit used. Next request frees up ${until(u.resetsAt)}.`);
   if (u.observedCap && u.observedCap !== cfg.dailyCap) facts.push(`Google stopped you at ${u.observedCap} before. A limit of ${u.observedCap} may suit this property.`);
   if (otherRunning) facts.push(`Another property is running (${propertyLabel(st.projects[st.run.pk]?.propertyId || '')}).`);
@@ -486,7 +490,7 @@ function renderToday() {
   if (facts.length) kids.push(h('div', { class: 'facts' }, ...facts.map((f) => h('div', {}, f))));
 
   kids.push(h('div', { class: 'actions' },
-    btn('primary', nextN ? `Submit ${plural(nextN, 'URL')}` : !eligible.length ? 'Nothing to submit' : 'No requests left today', confirmSubmit, { disabled: !nextN || otherRunning }),
+    btn('primary', nextN ? `Submit ${plural(nextN, 'URL')}` : !eligible.length ? 'Nothing to submit' : u.blocked ? 'Paused by Search Console' : 'No requests left today', confirmSubmit, { disabled: !nextN || otherRunning }),
     btn('', eligible.length ? `Preview ${Math.min(3, eligible.length)}` : 'Preview', startPreview, { disabled: !eligible.length || otherRunning, title: `Look up the next ${Math.min(3, eligible.length) || 3} URLs in Search Console without requesting indexing` })));
 
   const lr = st.run;
@@ -497,7 +501,7 @@ function renderToday() {
     const why = lr.status === 'stopped' ? 'You stopped it.'
       : lr.status === 'error' ? `It failed: ${lr.result.message || 'unknown error'}.`
       : STOP_NOTE[lr.result.stopReason] || '';
-    const bad = lr.status === 'error' || ['quota_hit', 'quota_silent', 'signed_out', 'captcha', 'no_access', 'non_english', 'errors'].includes(lr.result.stopReason);
+    const bad = lr.status === 'error' || ['quota_hit', 'quota_silent', 'no_answer', 'signed_out', 'captcha', 'no_access', 'non_english', 'errors'].includes(lr.result.stopReason);
     kids.push(h('div', { class: 'lastrun' }, `${lr.dryRun ? 'Last preview' : 'Last run'} ${ago(lr.startedAt)}: ${parts.join(', ') || 'nothing to do'}. `,
       why ? h('span', { class: bad ? 'hot' : '', style: bad ? 'color:var(--coral)' : '' }, `${why} `) : null,
       h('button', { class: 'linkish', onclick: () => setTab('activity') }, 'See activity')));
@@ -516,6 +520,16 @@ function renderToday() {
     }
   }
   todayBox.replaceChildren(...kids);
+}
+
+// The user knows better than our guess: lift the pause Search Console's
+// "Quota exceeded" set, so the next Submit or automatic run tries again.
+async function tryNow() {
+  const p = proj();
+  if (!p) return;
+  const key = S.K.quota(S.quotaScopeKey(st.settings, p, st.ui.pk));
+  await S.update(key, (q) => clearBlock(q), emptyQuotaState());
+  snack('Pause lifted. The next run will try again.');
 }
 
 function explainLimit() {
