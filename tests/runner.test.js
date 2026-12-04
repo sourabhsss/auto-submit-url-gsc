@@ -41,6 +41,13 @@ globalThis.chrome = {
     },
   },
   scripting: { executeScript: async () => { throw new Error('cannot inject'); } },
+  alarms: {
+    set: {},
+    get: async (n) => chrome.alarms.set[n] || null,
+    create: (n, o) => { chrome.alarms.set[n] = o; },
+    clear: async (n) => { delete chrome.alarms.set[n]; },
+    onAlarm: { addListener() {} },
+  },
 };
 const realSetTimeout = globalThis.setTimeout;
 globalThis.setTimeout = (f, ms, ...a) => realSetTimeout(f, Math.min(ms, 1), ...a);
@@ -231,6 +238,23 @@ test('scheduler: a check with no property due uses up nothing; each property run
   await bg.runScheduledNow?.(); // same day: not again
   await new Promise((x) => realSetTimeout(x, 50));
   assert.equal(env.clicks.length, clicks);
+});
+
+test('scheduler: an alarm is set for the exact start time, not just the 15-minute check', async () => {
+  seed(10);
+  const at = new Date(Date.now() + 60 * 60e3); // an hour from now
+  const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  store.settings.schedule = { enabled: true, time: hhmm, catchUpHours: 20 };
+  await bg.armNextRun();
+  assert.equal(chrome.alarms.set['gsc-next-run'], undefined); // auto-run is off: no alarm
+  store.projects[PK].autoRunOn = true; store.projects[PK].autoArmedAt = Date.now();
+  await bg.armNextRun();
+  const when = chrome.alarms.set['gsc-next-run']?.when;
+  const slot = new Date(at); slot.setSeconds(0, 0);
+  assert.ok(when >= slot.getTime() && when <= slot.getTime() + 10e3, `alarm at ${new Date(when)}, expected ${slot}`);
+  store.projects[PK].autoRunOn = false;
+  await bg.armNextRun();
+  assert.equal(chrome.alarms.set['gsc-next-run'], undefined); // turned off: alarm cleared
 });
 
 test('a new property is never auto-run until the user opts in', async () => {

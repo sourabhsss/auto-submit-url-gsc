@@ -14,7 +14,7 @@ import { migrateData } from './lib/migrate.js';
 import { buildBackup } from './lib/backup.js';
 import { discoverSitemaps } from './lib/discover.js';
 import { isSkippableReason } from './lib/hints.js';
-import { dayKey, dueFor } from './lib/schedule.js';
+import { dayKey, dueFor, nextAutoAt } from './lib/schedule.js';
 
 const RUN = 'run';
 const STALE_MS = 20000;
@@ -767,9 +767,27 @@ async function tick() {
     }
     return all;
   }, {});
-  if (!due.length) return;
+  if (!due.length) return armNextRun();
   await S.set(S.K.scheduler, { lastRunDay: dayKey(now), lastRunAt: now.getTime() });
-  await runAll('schedule', false, new Set(due));
+  try { await runAll('schedule', false, new Set(due)); } finally { armNextRun(); }
+}
+
+// The 15-minute check alone would start a 13:06 run as late as 13:20, while
+// the panel says "in 1 min". So an extra alarm is set for the exact start
+// time of the next automatic run; the 15-minute check stays as the backup
+// that catches up after sleep.
+const NEXT = 'gsc-next-run';
+export async function armNextRun() {
+  try {
+    const settings = await S.getSettings();
+    const sched = await sget(S.K.scheduler, {});
+    const now = new Date();
+    const times = Object.values(await sget(S.K.projects, {}))
+      .map((p) => nextAutoAt(settings, p, sched, now)).filter((t) => t != null);
+    if (!times.length) return chrome.alarms?.clear?.(NEXT);
+    // A few seconds after the minute, so the run is already due when it fires.
+    chrome.alarms?.create?.(NEXT, { when: Math.max(Math.min(...times) + 5000, Date.now() + 1000) });
+  } catch (e) { console.warn('armNextRun', e); /* the 15-minute check still runs */ }
 }
 
 export const runScheduledNow = () => tick();
@@ -777,10 +795,15 @@ export const runScheduledNow = () => tick();
 function ensureAlarm() {
   chrome.alarms?.get?.(TICK).then((a) => { if (!a) chrome.alarms.create(TICK, { periodInMinutes: 15, delayInMinutes: 1 }); });
 }
-chrome.alarms?.onAlarm?.addListener((a) => { if (a.name === TICK) tick().catch(() => {}); });
+chrome.alarms?.onAlarm?.addListener((a) => { if (a.name === TICK || a.name === NEXT) tick().catch(() => {}); });
+// Re-aim the exact alarm whenever auto-run, the start time or a property changes.
+chrome.storage?.onChanged?.addListener((changes, area) => {
+  if (area === 'local' && (changes[S.K.settings] || changes[S.K.projects])) armNextRun();
+});
 chrome.runtime.onInstalled?.addListener(ensureAlarm);
 chrome.runtime.onStartup?.addListener(ensureAlarm);
 ensureAlarm();
+armNextRun();
 
 // ------------------------------------------------------------ resume (single-URL tester)
 
