@@ -1,7 +1,14 @@
-# Chrome Web Store submission: SubmitURL 1.0.0
+# Chrome Web Store listing: SubmitURL
 
 Everything to paste into the Developer Dashboard (https://chrome.google.com/webstore/devconsole).
-Upload: `store/submiturl-1.0.0.zip` (rebuild: `zip -qr store/submiturl-1.0.0.zip manifest.json icons src`).
+Current upload: `store/submiturl-1.0.2.zip` (rebuild: `node scripts/build.mjs`).
+
+## Updating to 1.0.2 (live listing)
+
+1. Package tab: "Upload new package", choose `store/submiturl-1.0.2.zip`. Name and summary come from it: "SubmitURL: Auto Submit URLs to Google Search Console" / "Auto submit URLs to Google Search Console. Schedule a daily run that requests indexing for your queued pages within your limit."
+2. Store listing tab: replace the description with the one below, delete the 5 old screenshots and upload the new ones, replace the small and marquee promo tiles.
+3. Privacy practices tab: update the single purpose description (below). Nothing else changes: same permissions.
+4. Submit for review.
 
 ## Store listing tab
 
@@ -17,30 +24,29 @@ Auto submit URLs to Google Search Console. Schedule a daily run that requests in
 **Description:**
 
 ```
-Submit URLs to Google for indexing, automatically.
+Auto submit URLs to Google Search Console. Schedule a daily run and SubmitURL requests indexing for your queued pages every day, within Google's limit, while you get on with your work.
 
-SubmitURL does the Search Console routine for you. Queue your pages once, and it requests indexing for each one, up to your daily limit, then checks back to tell you which pages made it onto Google.
-
-Requesting indexing by hand means inspecting one URL, waiting for the result, clicking "Request indexing", and remembering which ones you've done. Google allows about 10 requests per property per day, so a big site takes weeks. SubmitURL keeps the list and does the clicking.
+Requesting indexing by hand means inspecting one URL, waiting, clicking "Request indexing", and remembering which ones you've done. Google allows about 10 requests per property per day, so a big site takes weeks of daily clicking. SubmitURL keeps the queue and does the clicking for you, automatically.
 
 HOW IT WORKS
-1. Queue your pages. Paste full URLs or slugs like /pricing, or pick pages from your sitemap, which SubmitURL finds for you.
-2. Submit within your limit. Click Submit, or turn on a daily automatic run. It inspects each URL in a background Search Console tab, skips pages Google already has, and requests indexing for the rest until the day's limit.
+1. Queue your pages. Paste full URLs or slugs like /pricing, or pick pages from your sitemap, which SubmitURL finds for you. New sitemap pages can join the queue automatically.
+2. Schedule it, or submit now. Turn on the daily automatic run and pick a start time, or click Submit. Each run inspects every URL in a background Search Console tab, skips pages Google already has, and requests indexing for the rest, up to the day's limit. Tomorrow it carries on where it stopped.
 3. See what got indexed. A few days later it looks each requested URL up again, without using a request. Indexed pages are marked "On Google". Pages Google left out show Google's reason and what to fix.
 
 FEATURES
-• A queue with an order: priority paths go first, the rest wait their turn, with an estimate of when
-• Your sitemap, sorted: hundreds of pages grouped by section, with filters for not queued, not on Google, and changed since indexing
-• Every property in one place: domain and URL-prefix properties across Google accounts, each with its own daily limit
+• Daily auto-submit, per property: pick a start time and it requests indexing every day on its own (Chrome must be open; a run missed while your computer slept catches up when it wakes)
+• A queue with an order: priority pages go first, the rest wait their turn, each with an estimate of the day it goes
+• Daily limit handled for you: counts requests, stops at your limit, and never requests the same URL twice
+• Your sitemap, sorted: pages grouped by section, with filters for not queued, not on Google, and changed since indexing; new pages can join the queue on their own
+• Every property in one place: domain and URL-prefix properties across Google accounts, each with its own schedule and daily limit
 • Honest status: Queued, Requested, On Google, or Needs you, with Google's own reason when a page isn't indexed
-• Preview: looks up the next three URLs and shows what a real run would do, without requesting anything
-• Daily automatic runs, per property (Chrome must be open; a run missed while your computer slept catches up when it wakes)
-• Never requests the same URL twice by mistake
+• Preview: looks up the next three URLs and shows what a scheduled run would do, without requesting anything
+• Notifications when a run finishes, hits the daily limit, or needs you
 
 PRIVATE BY DESIGN
-There is no account, no server and no tracking. Your queue, history and settings stay in your browser. SubmitURL works the way you would, in Search Console, signed in as you. It talks only to Google Search Console and to the sitemap of your own site, when you allow it. It does not use the Google Indexing API, so there are no API keys to set up.
+There is no account, no server and no tracking. Your queue, schedule and history stay in your browser. SubmitURL works the way you would, in Search Console, signed in as you. It talks only to Google Search Console and to the sitemap of your own site, when you allow it. It does not use the Google Indexing API, so there are no API keys to set up.
 
-Free and open source: https://github.com/sourabhsss/auto-submit-url-gsc
+Free. Questions: hellosubmiturl@gmail.com
 
 SubmitURL isn't affiliated with or endorsed by Google. Google Search Console is a trademark of Google LLC.
 ```
@@ -60,7 +66,7 @@ Screenshot captions, if asked: Queue, Schedule, Track, Sitemap, Preview. Slide s
 ## Privacy practices tab
 
 **Single purpose description:**
-SubmitURL has one purpose: to request indexing of a website owner's URLs in Google Search Console. It keeps a queue of the owner's URLs and, within Google's daily limit, uses the Search Console website in the owner's own browser to request indexing for each one, then checks back on whether each page was indexed.
+SubmitURL has one purpose: to request indexing of a website owner's URLs in Google Search Console. It keeps a queue of the owner's URLs and, within Google's daily limit, uses the Search Console website in the owner's own browser to request indexing for each one, by hand or on a daily schedule the owner sets, then checks back on whether each page was indexed.
 
 **Permission justifications**
 
