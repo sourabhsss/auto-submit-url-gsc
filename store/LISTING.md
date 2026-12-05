@@ -55,7 +55,7 @@ SubmitURL isn't affiliated with or endorsed by Google. Google Search Console is 
 - Small promo tile 440×280: `store/promo-small-440x280.png`
 - Marquee promo 1400×560 (optional): `store/promo-marquee-1400x560.png`
 
-Screenshot captions, if asked: Queue, Submit, Track, Sitemap, Preview. Slide sources are `assets.html` (screenshots) and `promo.html` (tiles).
+Screenshot captions, if asked: Queue, Schedule, Track, Sitemap, Preview. Slide sources are `assets.html` (screenshots) and `promo.html` (tiles).
 
 ## Privacy practices tab
 

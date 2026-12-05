@@ -19,13 +19,13 @@ document.body.style.cssText+=`width:${W}px;height:${H}px;--u:${u}`;
 const frame=(x,y,w,h,pw,py,sc)=>`<div class="win" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><i style="left:${w*.04}px;top:${h*.13}px;width:${w*.42}px;height:${h*.1}px"></i><img src="/icons/icon-128.png" class="mark" style="left:${w*.6}px;top:${h*.12}px;width:${h*.1}px"><i style="right:${w*.04}px;top:${h*.12}px;width:${h*.1}px;height:${h*.1}px"></i></div><div class="panel" style="left:${x+w*.12}px;top:${y+py}px;width:${pw}px;height:${H-y-py+20}px"><iframe src="/tests/fixtures/panel-preview.html?state=full" style="transform:scale(${sc})"></iframe></div>`;
 document.getElementById('r').innerHTML = big
  ? `<div class="ring" style="left:-160px;top:300px;width:420px;height:420px"></div><div class="ring" style="right:560px;top:-210px;width:420px;height:420px"></div>
-    <img src="/icons/icon-128.png" class="mark" style="left:80px;top:64px;width:76px"><h1 style="left:80px;top:176px;font-size:64px">Submit URLs to Google<br><em>on autopilot.</em></h1>
-    <p style="position:absolute;left:84px;top:370px;margin:0;font-size:30px;font-weight:500;letter-spacing:-.015em;color:#34322d">Ten requests a day, sent for you</p>
-    <span class="pill" style="left:84px;top:430px;padding:12px 26px;font-size:24px">Free Chrome extension</span>
+    <img src="/icons/icon-128.png" class="mark" style="left:80px;top:64px;width:76px"><h1 style="left:80px;top:176px;font-size:64px">Auto submit URLs<br>to Google,<br><em>every day.</em></h1>
+    <p style="position:absolute;left:84px;top:384px;margin:0;font-size:30px;font-weight:500;letter-spacing:-.015em;color:#34322d">Schedule it once. It requests indexing daily.</p>
+    <span class="pill" style="left:84px;top:444px;padding:12px 26px;font-size:24px">Free browser extension</span>
     ${frame(900,60,420,520,370,148,.84)}`
  : `<div class="ring" style="left:-70px;top:150px;width:200px;height:200px"></div>
-    <img src="/icons/icon-128.png" class="mark" style="left:28px;top:26px;width:44px"><h1 style="left:28px;top:88px;font-size:33px">Submit URLs<br>to Google<br><em>on autopilot.</em></h1>
-    <span class="pill" style="left:28px;top:222px;padding:6px 14px;font-size:14px">Free Chrome extension</span>
+    <img src="/icons/icon-128.png" class="mark" style="left:28px;top:26px;width:44px"><h1 style="left:28px;top:94px;font-size:25px">Auto submit<br>URLs to Google,<br><em>every day.</em></h1>
+    <span class="pill" style="left:28px;top:222px;padding:6px 14px;font-size:14px">Free browser extension</span>
     ${frame(270,24,150,190,132,60,.3)}`;
 document.querySelectorAll('iframe').forEach(f=>f.onload=()=>setTimeout(()=>{const b=f.contentDocument.getElementById('banners');if(b)b.style.display='none'},600));
 </script></body></html>

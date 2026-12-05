@@ -23,7 +23,7 @@ Upload `store/submiturl-1.0.2.zip`. Partner Center reads the name, version and s
 ## Privacy
 
 **Single purpose description:**
-SubmitURL has one purpose: to request indexing of a website owner's URLs in Google Search Console. It keeps a queue of the owner's URLs and, within Google's daily limit, uses the Search Console website in the owner's own browser to request indexing for each one, then checks back on whether each page was indexed.
+SubmitURL has one purpose: to request indexing of a website owner's URLs in Google Search Console. It keeps a queue of the owner's URLs and, within Google's daily limit, uses the Search Console website in the owner's own browser to request indexing for each one, by hand or on a daily schedule the owner sets, then checks back on whether each page was indexed.
 
 **Permission justifications:**
 - storage: Saves the user's queue, sitemap page list, history and settings locally on their computer. Nothing is sent anywhere.

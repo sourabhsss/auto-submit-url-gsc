@@ -46,7 +46,7 @@ const ico={
 };
 const wedge=(cls,x1,y1,x2,y2,tx,ty)=>`<svg class="tail ${cls}" style="left:0;top:0" width="1280" height="800" viewBox="0 0 1280 800"><path d="M${x1} ${y1} Q ${x1+(tx-x1)*.15} ${ty-(ty-y1)*.35}, ${tx} ${ty} Q ${x2+(tx-x2)*.15} ${y2+(ty-y2)*.2}, ${x2} ${y2}Z"/></svg>`;
 const S={
-1:{h:'Queue',sub:'Paste URLs, or pick pages from your sitemap',state:'full',tab:'',
+1:{h:'Queue',sub:'Add pages once: paste URLs or pick from your sitemap',state:'full',tab:'',
  left:`
  <div class="tile" style="left:80px;top:372px;width:170px;height:140px">${ico.paste}Paste URLs</div>
  <div class="tile" style="left:270px;top:372px;width:170px;height:140px;background:var(--iris)">${ico.slug}/slugs</div>
@@ -59,7 +59,7 @@ const S={
  </div>
 `,
  extra:`<div class="call" style="left:772px;top:112px">Paste or pick</div>${wedge('',858,166,884,166,905,318)}`},
-2:{h:'Submit',sub:'Ten requests a day, sent for you',state:'full',tab:'',
+2:{h:'Schedule',sub:'Auto submits to Search Console every day, up to your limit',state:'full',tab:'',
  left:`
  <div class="card" style="left:80px;top:372px;width:550px;height:190px;padding:28px 30px;">
   <div class="mono" style="font-size:16px;color:#6b6860">TODAY</div>
@@ -72,8 +72,8 @@ const S={
   <div class="row"><span>/changelog/v2</span><span class="tag t-r">Requested</span></div>
   <div class="row"><span>/blog/indexing-tips</span><span class="tag t-r">Requested</span></div>
  </div>`,
- extra:`<div class="call" style="left:1012px;top:686px">One click</div>${wedge('',1060,688,1086,688,934,602)}`},
-3:{h:'Track',sub:'See what actually got indexed, and why not',state:'full',tab:'activity',
+ extra:`<div class="call" style="left:1010px;top:112px">Every day</div>${wedge('',1100,166,1126,166,1132,418)}`},
+3:{h:'Track',sub:'See what got indexed, and why not',state:'full',tab:'activity',
  left:`
  <div class="card" style="left:80px;top:372px;width:550px;height:200px;padding:26px 0">
   <div class="row"><span>/guides/setup</span><span class="tag t-g">On Google</span></div>
@@ -83,7 +83,7 @@ const S={
  <div class="call mint" style="left:104px;top:632px">Checked again after 3 days</div>
  <div class="call" style="left:104px;top:716px">Google's reason, in plain words</div>`,
  extra:`<div class="call mint" style="left:772px;top:112px">Every request, logged</div>${wedge('mint',960,166,986,166,1010,520)}`},
-4:{h:'Sitemap',sub:'Hundreds of pages, grouped by section',state:'full',tab:'library',
+4:{h:'Sitemap',sub:'New pages join the daily queue on their own',state:'full',tab:'library',
  left:`
  <div class="card" style="left:80px;top:372px;width:550px;height:240px;padding:20px 0">
   <div class="row"><span>/blog/</span><span class="mono" style="font-size:17px;color:#6b6860">43 pages · 2 queued</span></div>
@@ -95,7 +95,7 @@ const S={
  <div class="call iris" style="left:296px;top:650px">Not on Google</div>
  <div class="call iris" style="left:80px;top:734px">Changed since indexing</div>`,
  extra:`<div class="call iris" style="left:772px;top:112px">Filter by status</div>${wedge('iris',960,166,986,166,1010,512)}`},
-5:{h:'Preview',sub:'Try a run without spending a request',state:'preview',tab:'',
+5:{h:'Preview',sub:'See what a daily run will do, before it spends a request',state:'preview',tab:'',
  left:`
  <div class="card" style="left:80px;top:372px;width:550px;height:230px;padding:26px 0">
   <div class="row"><span>/pricing</span><span class="tag t-r">Would request</span></div>
