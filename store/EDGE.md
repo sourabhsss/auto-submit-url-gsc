@@ -20,6 +20,30 @@ Upload `store/submiturl-1.0.2.zip`. Partner Center reads the name, version and s
 - **Support contact details:** https://submiturl.me/support  (or hellosubmiturl@gmail.com)
 - **Mature content:** No
 
+## Privacy
+
+**Single purpose description:**
+SubmitURL has one purpose: to request indexing of a website owner's URLs in Google Search Console. It keeps a queue of the owner's URLs and, within Google's daily limit, uses the Search Console website in the owner's own browser to request indexing for each one, then checks back on whether each page was indexed.
+
+**Permission justifications:**
+- storage: Saves the user's queue, sitemap page list, history and settings locally on their computer. Nothing is sent anywhere.
+- unlimitedStorage: A large site's sitemap can list tens of thousands of pages, plus their inspection results. This keeps them from exceeding the default storage quota.
+- alarms: Starts the optional daily automatic run at the time the user picks, and the scheduled re-check of requested URLs.
+- tabs: Opens Search Console in a background tab to inspect and request each URL, reads the URL of the active tab to know which Search Console property is open (so the side panel follows it), and focuses or opens a Search Console tab when the toolbar icon is clicked.
+- scripting: Injects the Search Console automation into the background tab it opened, and sets that tab's title so the user knows to leave it open.
+- sidePanel: The extension's interface is a side panel next to Search Console. It is enabled only on search.google.com.
+- notifications: Tells the user when a run finishes, hits Google's daily limit, or needs them (for example a CAPTCHA). Can be turned off in Settings.
+- favicon: Shows each Search Console property's site icon in the property picker, from the browser's own favicon cache. No network request is made for it.
+- Host permission: https://search.google.com/* is where the extension's whole job happens: a content script on Search Console inspects a URL and clicks "Request indexing" on the user's behalf, in the user's own signed-in session. The optional https://*/* and http://*/* permissions are requested one site at a time, only when the user adds a property and clicks Allow, so the extension can read that site's robots.txt and sitemap to list its pages. They are never requested up front. (The optional "downloads" permission is requested only if the user turns on weekly backups, to save a backup file into Downloads/SubmitURL.)
+
+**Remote code:** No, I am not using remote code. Justification (optional): All code is in the package. No external scripts, no eval, no remotely loaded modules.
+
+**Data usage:** leave every box unchecked. Queue, history and settings stay in the browser's local extension storage and are never transmitted; there is no server.
+
+**Privacy policy URL:** https://submiturl.me/privacy
+
+**Certify:** check all three boxes.
+
 ## Store listing (English)
 
 **Description** (min 250 characters):
