@@ -12,12 +12,12 @@ Upload: `store/submiturl-1.0.1-firefox.zip` (rebuild: `node scripts/build.mjs`).
 
 ## Describe add-on
 
-**Name** (max 50): SubmitURL: Submit URLs to Google for Indexing
+**Name** (max 50): SubmitURL: Auto Submit URLs to Search Console
 
 **Add-on URL:** https://addons.mozilla.org/firefox/addon/submiturl/
 
 **Summary** (max 250):
-Submit URLs to Google for indexing, automatically. Queue your pages once; SubmitURL requests indexing in Google Search Console within your daily limit, then tells you which pages made it onto Google. No account, no API keys.
+Auto submit URLs to Google Search Console. Queue your pages and schedule a daily run: SubmitURL requests indexing within your limit every day, then tells you which pages made it onto Google. No account, no API keys.
 
 **Categories:** Web Development, Search Tools
 

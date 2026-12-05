@@ -5,10 +5,10 @@ Upload: `store/submiturl-1.0.0.zip` (rebuild: `zip -qr store/submiturl-1.0.0.zip
 
 ## Store listing tab
 
-**Name** (taken from the manifest): SubmitURL: Submit URLs to Google for Indexing
+**Name** (taken from the manifest): SubmitURL: Auto Submit URLs to Google Search Console
 
 **Summary** (manifest description, max 132 chars):
-Submit URLs to Google for indexing, automatically. Queues pages and requests indexing in Search Console within your daily limit.
+Auto submit URLs to Google Search Console. Schedule a daily run that requests indexing for your queued pages within your limit.
 
 **Category:** Developer Tools  (alternative: Productivity)
 

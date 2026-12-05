@@ -5,7 +5,7 @@ Upload: `store/submiturl-1.0.2.zip`, the same package as Chrome (rebuild: `node 
 
 ## Package
 
-Upload `store/submiturl-1.0.2.zip`. Partner Center reads the name, version and short description from the manifest.
+Upload `store/submiturl-1.0.2.zip`. Partner Center reads the name, version and short description from the manifest. Name: "SubmitURL: Auto Submit URLs to Google Search Console". Short description: "Auto submit URLs to Google Search Console. Schedule a daily run that requests indexing for your queued pages within your limit."
 
 ## Availability
 

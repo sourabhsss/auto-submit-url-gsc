@@ -17,6 +17,8 @@ const FILES = ['manifest.json', 'icons', 'src'];
 export function firefoxManifest(m) {
   const out = structuredClone(m);
   delete out.minimum_chrome_version;
+  // AMO caps add-on names at 50 characters.
+  out.name = 'SubmitURL: Auto Submit URLs to Search Console';
   out.permissions = out.permissions.filter((p) => !['sidePanel', 'favicon'].includes(p));
   out.background = { scripts: [m.background.service_worker], type: m.background.type };
   out.sidebar_action = {
