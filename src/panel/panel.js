@@ -16,7 +16,7 @@ import { nextAutoAt } from '../lib/schedule.js';
 
 // Firefox runs the same code; a few things differ (no site favicons, wording).
 const IS_FIREFOX = chrome.runtime.getURL('').startsWith('moz-extension:');
-const BROWSER = IS_FIREFOX ? 'Firefox' : 'Chrome';
+const BROWSER = IS_FIREFOX ? 'Firefox' : /\bEdg\//.test(navigator.userAgent) ? 'Edge' : 'Chrome';
 const isExtUrl = (url) => /^(chrome|moz)-extension:/.test(url || '');
 const GSC_ORIGIN = 'https://search.google.com/*';
 

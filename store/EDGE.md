@@ -1,11 +1,11 @@
-# Microsoft Edge Add-ons submission: SubmitURL 1.0.1
+# Microsoft Edge Add-ons submission: SubmitURL 1.0.2
 
 Everything to paste into Partner Center (https://partner.microsoft.com/dashboard/microsoftedge/overview).
-Upload: `store/submiturl-1.0.1.zip`, the same package as Chrome (rebuild: `node scripts/build.mjs`). Edge is Chromium, so the manifest needs no changes; every permission and API used (side panel, favicon, alarms, scripting) exists in Edge 116+.
+Upload: `store/submiturl-1.0.2.zip`, the same package as Chrome (rebuild: `node scripts/build.mjs`). Checked against Microsoft's porting guide (https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension): no `update_url` in the manifest, no "Chrome" in the name or description, and every API used is on Edge's supported list. Sideload-tested in Edge 153 on 2026-12-05: panel loads with no errors, side panel, alarms, scripting, notifications and site favicons all work, and the panel says "Edge" instead of "Chrome" (since 1.0.2).
 
 ## Package
 
-Upload `store/submiturl-1.0.1.zip`. Partner Center reads the name, version and short description from the manifest.
+Upload `store/submiturl-1.0.2.zip`. Partner Center reads the name, version and short description from the manifest.
 
 ## Availability
 
@@ -87,11 +87,11 @@ The same extension is published on the Chrome Web Store: https://chromewebstore.
 ## Steps
 
 1. Register as an Edge extension developer in Partner Center (free; sign in with a Microsoft account, individual account type).
-2. Click "Create new extension" and upload `store/submiturl-1.0.1.zip`.
+2. Click "Create new extension" and upload `store/submiturl-1.0.2.zip`.
 3. Fill in Availability, Properties and Store listings from this file, and upload the graphics.
 4. Paste the certification notes and click Publish. Review usually takes up to 7 business days.
 5. When it's live, add the Edge store link to the site (`src/components/Browsers.astro`), as a secondary link like Firefox; the main CTA stays Chrome.
 
 ## Updates
 
-Edge keeps its own version. For 1.0.2 and later, upload the same Chrome zip under the extension's "Package" page in Partner Center and click Publish again.
+Edge keeps its own version. For later versions, upload the same Chrome zip under the extension's "Package" page in Partner Center and click Publish again.
