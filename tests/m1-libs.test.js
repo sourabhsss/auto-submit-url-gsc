@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newItem, applyResult, nextBatch, pendingInOrder, etaLabel, compareItems, requeue, inCooldown, MAX_ATTEMPTS } from '../src/lib/queue.js';
+import { newItem, applyResult, nextBatch, pendingInOrder, etaLabel, compareItems, requeue, inCooldown, requestsAnyway, MAX_ATTEMPTS } from '../src/lib/queue.js';
 import { resolveInput, searchMatch, matchPattern } from '../src/lib/slug.js';
 import { mergeLibrary, applyChanges, changeSummary, priorityFor } from '../src/lib/library.js';
 import { discoverSitemaps, candidateOrigins, sitemapsFromRobots } from '../src/lib/discover.js';
@@ -198,4 +198,13 @@ test('status re-check: who is due, and what a look at Google changes', async () 
   assert.equal(googleStatus({ kind: 'already_indexed', google: { verdict: 'URL is on Google', reason: '' } }, 1).indexed, true);
   assert.equal(googleStatus({ kind: 'submitted', google: { verdict: 'URL is not on Google', reason: 'x' } }, 1).indexed, false);
   assert.equal(googleStatus({ kind: 'error' }), null);
+});
+
+test('requestsAnyway: only pages the user chose skip the already-on-Google check', () => {
+  assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'sitemap' })), false);
+  assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'library' })), false);
+  assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'manual' })), true);
+  assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'sitemap', priority: 'high' })), true);
+  assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'sitemap', pinned: true })), true);
+  assert.equal(requestsAnyway({ ...newItem('https://a.com/x', { source: 'sitemap' }), forceRequest: true }), true);
 });

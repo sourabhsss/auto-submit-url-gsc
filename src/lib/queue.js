@@ -58,6 +58,15 @@ export function newItem(url, { priority = 'normal', source = 'manual', pinned = 
   };
 }
 
+/**
+ * Pages the user chose (added by hand, high priority, or sent first) and pages
+ * they asked to request again are requested even when Google already has them.
+ * "Skip pages already on Google" only applies to the rest of the queue.
+ */
+export function requestsAnyway(item) {
+  return item.source === 'manual' || item.priority === 'high' || !!item.pinned || !!item.forceRequest;
+}
+
 export function compareItems(a, b) {
   if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
   const p = (PRIORITY[b.priority] || 0) - (PRIORITY[a.priority] || 0);
@@ -109,6 +118,8 @@ export function applyResult(item, result, now = Date.now()) {
       it.status = 'requested';
       it.requestedAt = now;
       it.attempts += 1;
+      it.requestedAgain = !!result.wasOnGoogle; // it was already on Google
+      it.forceRequest = false;
       break;
     case 'already_indexed':
       it.status = 'indexed';

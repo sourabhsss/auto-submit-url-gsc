@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SubmitURL: Auto Submit URLs to Google Search Console",
   "short_name": "SubmitURL",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Auto submit URLs to Google Search Console. Schedule a daily run that requests indexing for your queued pages within your limit.",
   "homepage_url": "https://submiturl.me",
   "minimum_chrome_version": "116",

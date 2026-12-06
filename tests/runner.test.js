@@ -61,11 +61,11 @@ const send = (msg) => new Promise((r) => listeners[0](msg, {}, r));
 
 const PK = projectKey(0, 'sc-domain:a.com');
 const urls = ['https://a.com/1', 'https://a.com/2', 'https://a.com/3'];
-function seed(cap = 2) {
+function seed(cap = 2, source = 'sitemap') {
   for (const k of Object.keys(store)) delete store[k];
   store.settings = { run: { minDelaySec: 0, maxDelaySec: 0, refreshSitemaps: false, notify: false }, quota: { dailyCap: cap } };
   store.projects = { [PK]: newProject({ propertyId: 'sc-domain:a.com', authuser: 0, host: 'https://a.com' }) };
-  store[`queue:${PK}`] = Object.fromEntries(urls.map((u, i) => [u, newItem(u, { priority: 'normal' }, i)]));
+  store[`queue:${PK}`] = Object.fromEntries(urls.map((u, i) => [u, newItem(u, { priority: 'normal', source }, i)]));
   Object.assign(env, { phase: 'start', clicks: [], answer: 'requested', verdict: 'not_on_google', reason: '' });
 }
 async function runProject(opts = {}) {
@@ -140,6 +140,41 @@ test('already indexed, and redirects, use no quota', async () => {
   assert.equal(run.tally.skipped, 3);
   assert.equal(q()[urls[0]].status, 'needs');
   assert.equal((store[`quota:${PK}`]?.sent || []).length, 0);
+});
+
+test('pages you added, gave priority, or asked to request again are requested even if on Google', async () => {
+  const check = (u) => {
+    assert.equal(q()[u].status, 'requested');
+    assert.equal(q()[u].requestedAgain, true);
+    assert.equal(q()[u].forceRequest, false);
+    assert.match(q()[u].lastMessage, /^Requested again/);
+  };
+  seed(10);
+  env.verdict = 'on_google';
+  store[`queue:${PK}`][urls[0]].source = 'manual';
+  store[`queue:${PK}`][urls[1]].priority = 'high';
+  let run = await runProject();
+  assert.equal(env.clicks.length, 2);
+  check(urls[0]); check(urls[1]);
+  assert.equal(q()[urls[2]].status, 'indexed'); // plain queued page: still skipped, no quota
+  assert.equal(run.tally.submitted, 2);
+  assert.equal((store[`quota:${PK}`]?.sent || []).length, 2);
+
+  seed(10);
+  env.verdict = 'on_google';
+  store[`queue:${PK}`][urls[0]].forceRequest = true;
+  store[`queue:${PK}`][urls[1]].pinned = true;
+  run = await runProject();
+  assert.equal(env.clicks.length, 2);
+  check(urls[0]); check(urls[1]);
+  assert.equal(q()[urls[2]].status, 'indexed');
+});
+
+test('a page you added that is not on Google yet is a normal request', async () => {
+  seed(10, 'manual');
+  await runProject();
+  assert.equal(q()[urls[0]].status, 'requested');
+  assert.equal(q()[urls[0]].requestedAgain, false);
 });
 
 test('dry run touches nothing: no clicks, queue, quota', async () => {

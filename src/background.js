@@ -7,7 +7,7 @@
 import { gscLinks, sleep, randomBetween, propertyLabel, parseGscLocation } from './lib/util.js';
 import * as S from './lib/storage.js';
 import { emptyQuotaState, quotaUsage, recordSuccess, recordQuotaHit } from './lib/quota.js';
-import { nextBatch, applyResult, newItem, googleStatus, dueForCheck, applyCheck } from './lib/queue.js';
+import { nextBatch, applyResult, newItem, googleStatus, dueForCheck, applyCheck, requestsAnyway } from './lib/queue.js';
 import { mergeLibrary, applyChanges, changeSummary } from './lib/library.js';
 import { fetchSitemapTree } from './lib/sitemap.js';
 import { migrateData } from './lib/migrate.js';
@@ -253,11 +253,12 @@ async function inspectAndRequest(tabId, p) {
     return { kind: 'skipped', message: `Skipped: ${s.coverage?.reason || s.coverage?.verdict}`, google: google(s) };
   }
 
+  const onGoogle = insp.hit === 'on_google' || insp.hit === 'on_google_issues';
   if (p.dryRun) {
-    const indexed = insp.hit === 'on_google' || insp.hit === 'on_google_issues';
-    const would = indexed && p.skipIndexed
+    const would = onGoogle && p.skipIndexed
       ? 'skip it (already on Google; no quota used)'
-      : s.requestButton.present ? 'request indexing' : 'stop: no Request indexing button found';
+      : !s.requestButton.present ? 'stop: no Request indexing button found'
+      : onGoogle ? 'request indexing again (already on Google, but you added it or gave it priority)' : 'request indexing';
     return {
       kind: 'dry_run',
       message: `Dry run: a real run would ${would}`,
@@ -267,7 +268,7 @@ async function inspectAndRequest(tabId, p) {
     };
   }
 
-  if (p.skipIndexed && (insp.hit === 'on_google' || insp.hit === 'on_google_issues')) {
+  if (p.skipIndexed && onGoogle) {
     return { kind: 'already_indexed', message: s.coverage?.reason || s.coverage?.verdict || '', google: google(s) };
   }
 
@@ -328,7 +329,8 @@ async function inspectAndRequest(tabId, p) {
   // that is a known failure, so the 24h "already clicked" guard must not hold it back.
   if (['error', 'quota_exceeded', 'rejected'].includes(out.hit)) await clearClick(p.url);
   // `explicit`: Google's own dialog told us the outcome, so it is not an unknown.
-  return { kind: out.hit, clicked: true, explicit: true, message: msg, google: google(s) };
+  const again = out.hit === 'submitted' && onGoogle;
+  return { kind: out.hit, clicked: true, explicit: true, message: again ? `Requested again: it was already on Google${msg ? `. ${msg}` : ''}` : msg, google: google(s), ...(again ? { wasOnGoogle: true } : {}) };
 }
 
 const LEDGER = 'clickLedger';
@@ -570,7 +572,7 @@ async function runProject(pk, { trigger = 'manual', dryRun = false, checkOnly = 
 
       const p = {
         propertyId: project.propertyId, authuser: project.authuser, url: item.url, dryRun,
-        skipIndexed: settings.run.skipIndexed, skipRedirects: settings.run.skipRedirects,
+        skipIndexed: settings.run.skipIndexed && !requestsAnyway(item), skipRedirects: settings.run.skipRedirects,
         mode: settings.run.mode, keepOpen: false,
       };
       let result;
@@ -593,7 +595,7 @@ async function runProject(pk, { trigger = 'manual', dryRun = false, checkOnly = 
       run.done++;
       run.tally[result.kind] = (run.tally[result.kind] || 0) + 1;
       const now = Date.now();
-      await S.addHistory({ at: now, pk, url: item.url, kind: result.kind, message: result.message || '', trigger, dryRun, reason: result.google?.reason || '' });
+      await S.addHistory({ at: now, pk, url: item.url, kind: result.kind, message: result.message || '', trigger, dryRun, reason: result.google?.reason || '', ...(result.wasOnGoogle ? { again: true } : {}) });
       await noteGoogle(pk, item.url, result);
 
       if (!dryRun) {

@@ -415,6 +415,8 @@ async function addToQueue(urls, priority, source) {
     urls.forEach((u, i) => {
       if (q[u] && !['queued', 'retry'].includes(q[u].status)) q[u] = requeue(q[u]);
       else if (!q[u]) { q[u] = newItem(u, { priority, source }, now + i); created.push(u); }
+      // Pasted by hand: request it even if Google has it, whatever queued it first.
+      if (q[u] && source === 'manual' && q[u].source !== 'manual') q[u].forceRequest = true;
       if (q[u] && priority === 'high') q[u].priority = 'high';
     });
   });
@@ -808,7 +810,9 @@ function queueRow(it, section, mark) {
       h('span', { class: 'li-title' }, h('span', { class: 'path', title: it.url }, displayPath(it.url, host)),
         it.pinned && pending ? h('span', { class: 'flag first' }, 'First') : null,
         it.priority === 'high' && pending ? h('span', { class: 'flag high' }, 'High') : null,
-        it.priority === 'low' && pending ? h('span', { class: 'flag' }, 'Low') : null),
+        it.priority === 'low' && pending ? h('span', { class: 'flag' }, 'Low') : null,
+        it.forceRequest && pending ? h('span', { class: 'flag' }, 'Request again') : null,
+        it.requestedAgain && ['requested', 'indexed'].includes(it.status) ? h('span', { class: 'flag', title: 'It was already on Google and was requested again' }, 'Requested again') : null),
       h('span', { class: 'li-meta' }, ['needs', 'indexed'].includes(it.status) || (it.status === 'queued' && section === 'next') ? null : h('span', { class: `st k-${it.status}` }, status), why ? h('span', { class: `why ${it.status === 'needs' ? 'st-text-needs' : ''}` }, why) : null)),
     icon('chevron', 'chev')));
   if (it.status === 'needs' && !open) {
@@ -862,7 +866,7 @@ function queueDetail(it) {
     h('dl', {}, ...facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('div', { class: 'acts' },
       ['needs', 'retry'].includes(it.status) ? btn(retryHelps ? 'sm' : 'ghost sm', !hint ? 'Retry' : retryHelps ? 'I fixed it, retry' : 'Retry anyway', () => undoable([it.url], (q) => { q[it.url] = requeue(q[it.url]); }, 'Back in the queue')) : null,
-      ['requested', 'indexed'].includes(it.status) ? btn('sm', 'Request again', () => undoable([it.url], (q) => { q[it.url] = requeue(q[it.url], {}); }, 'Back in the queue. It uses a request when it goes out.')) : null,
+      ['requested', 'indexed'].includes(it.status) ? btn('sm', 'Request again', () => undoable([it.url], (q) => { q[it.url] = { ...requeue(q[it.url], {}), forceRequest: true }; }, 'Back in the queue. It is requested even if it\'s on Google, and uses a request.')) : null,
       pending ? btn('sm', it.pinned ? 'Not first' : 'Send first', () => edit((x) => { x.pinned = !x.pinned; })) : null,
       pending ? btn('sm', it.priority === 'high' ? 'Normal priority' : 'High priority', () => edit((x) => { x.priority = x.priority === 'high' ? 'normal' : 'high'; })) : null,
       btn('ghost sm', 'Copy URL', async () => { try { await navigator.clipboard.writeText(it.url); snack('URL copied'); } catch { snack('Could not copy', { kind: 'bad' }); } }),
@@ -1292,7 +1296,7 @@ function viewSettings(view) {
     setRow('Notifications', 'When a run finishes or needs you.', sw(set.run.notify, (v) => save({ run: { notify: v } }), 'Notifications'))));
 
   wrap.append(group('How it runs',
-    setRow('Skip pages already on Google', 'They don\'t use a request.', sw(set.run.skipIndexed, (v) => save({ run: { skipIndexed: v } }), 'Skip pages already on Google')),
+    setRow('Skip pages already on Google', 'Queued pages Google already has don\'t use a request. Pages you add yourself or give priority are requested anyway.', sw(set.run.skipIndexed, (v) => save({ run: { skipIndexed: v } }), 'Skip pages already on Google')),
     setRow('Skip redirects and duplicates', null, sw(set.run.skipRedirects, (v) => save({ run: { skipRedirects: v } }), 'Skip redirects and duplicates')),
     setRow('Check the sitemap before each run', null, sw(set.run.refreshSitemaps, (v) => save({ run: { refreshSitemaps: v } }), 'Check the sitemap before each run')),
     setRow('Work in', null, sel(set.run.mode, [['tab', 'A background tab'], ['window', 'A minimized window']], (v) => save({ run: { mode: v } }))),
