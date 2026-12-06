@@ -152,7 +152,8 @@ test('pages you added, gave priority, or asked to request again are requested ev
   seed(10);
   env.verdict = 'on_google';
   store[`queue:${PK}`][urls[0]].source = 'manual';
-  store[`queue:${PK}`][urls[1]].priority = 'high';
+  Object.assign(store[`queue:${PK}`][urls[1]], { priority: 'high', userPriority: true });
+  store[`queue:${PK}`][urls[2]].priority = 'high'; // from a path rule: still skipped
   let run = await runProject();
   assert.equal(env.clicks.length, 2);
   check(urls[0]); check(urls[1]);

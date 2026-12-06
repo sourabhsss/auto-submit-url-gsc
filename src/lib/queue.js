@@ -59,12 +59,15 @@ export function newItem(url, { priority = 'normal', source = 'manual', pinned = 
 }
 
 /**
- * Pages the user chose (added by hand, high priority, or sent first) and pages
- * they asked to request again are requested even when Google already has them.
- * "Skip pages already on Google" only applies to the rest of the queue.
+ * Pages the user chose (added by hand, set to high priority by hand, or sent
+ * first) and pages they asked to request again are requested even when Google
+ * already has them. "Skip pages already on Google" only applies to the rest of
+ * the queue. High priority from a path rule doesn't count: only sitemap pages
+ * get rule priority, so on any other page high priority was set by hand.
  */
 export function requestsAnyway(item) {
-  return item.source === 'manual' || item.priority === 'high' || !!item.pinned || !!item.forceRequest;
+  const handPriority = item.priority === 'high' && (item.userPriority || item.source !== 'sitemap');
+  return item.source === 'manual' || handPriority || !!item.pinned || !!item.forceRequest;
 }
 
 export function compareItems(a, b) {

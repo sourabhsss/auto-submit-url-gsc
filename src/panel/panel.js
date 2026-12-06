@@ -417,7 +417,7 @@ async function addToQueue(urls, priority, source) {
       else if (!q[u]) { q[u] = newItem(u, { priority, source }, now + i); created.push(u); }
       // Pasted by hand: request it even if Google has it, whatever queued it first.
       if (q[u] && source === 'manual' && q[u].source !== 'manual') q[u].forceRequest = true;
-      if (q[u] && priority === 'high') q[u].priority = 'high';
+      if (q[u] && priority === 'high') { q[u].priority = 'high'; q[u].userPriority = true; }
     });
   });
   return created;
@@ -764,7 +764,7 @@ function renderQueueBar() {
   bar.replaceChildren(h('div', { class: 'actionbar multi', role: 'toolbar', 'aria-label': 'Selected URLs' },
     h('span', { class: 'grow' }, `${sel.length} selected`),
     pend.length ? btn('ghost sm', 'Send first', () => done((q) => { for (const x of pend) q[x].pinned = true; }, `${plural(pend.length, 'URL')} moved to the front`)) : null,
-    pend.length ? btn('ghost sm', 'High', () => done((q) => { for (const x of pend) q[x].priority = 'high'; }, `${plural(pend.length, 'URL')} set to high priority`)) : null,
+    pend.length ? btn('ghost sm', 'High', () => done((q) => { for (const x of pend) { q[x].priority = 'high'; q[x].userPriority = true; } }, `${plural(pend.length, 'URL')} set to high priority`)) : null,
     stuck.length ? btn('ghost sm', 'Queue again', () => done((q) => { for (const x of stuck) q[x] = requeue(q[x]); }, `${plural(stuck.length, 'URL')} back in the queue`)) : null,
     btn('sm', 'Remove', () => done((q) => { for (const x of sel) delete q[x]; }, `${plural(sel.length, 'URL')} removed`))));
 }
@@ -868,7 +868,7 @@ function queueDetail(it) {
       ['needs', 'retry'].includes(it.status) ? btn(retryHelps ? 'sm' : 'ghost sm', !hint ? 'Retry' : retryHelps ? 'I fixed it, retry' : 'Retry anyway', () => undoable([it.url], (q) => { q[it.url] = requeue(q[it.url]); }, 'Back in the queue')) : null,
       ['requested', 'indexed'].includes(it.status) ? btn('sm', 'Request again', () => undoable([it.url], (q) => { q[it.url] = { ...requeue(q[it.url], {}), forceRequest: true }; }, 'Back in the queue. It is requested even if it\'s on Google, and uses a request.')) : null,
       pending ? btn('sm', it.pinned ? 'Not first' : 'Send first', () => edit((x) => { x.pinned = !x.pinned; })) : null,
-      pending ? btn('sm', it.priority === 'high' ? 'Normal priority' : 'High priority', () => edit((x) => { x.priority = x.priority === 'high' ? 'normal' : 'high'; })) : null,
+      pending ? btn('sm', it.priority === 'high' ? 'Normal priority' : 'High priority', () => edit((x) => { x.priority = x.priority === 'high' ? 'normal' : 'high'; x.userPriority = x.priority === 'high'; })) : null,
       btn('ghost sm', 'Copy URL', async () => { try { await navigator.clipboard.writeText(it.url); snack('URL copied'); } catch { snack('Could not copy', { kind: 'bad' }); } }),
       btn('ghost sm danger', 'Remove', async () => {
         const before = st.queue[it.url];
@@ -1296,7 +1296,7 @@ function viewSettings(view) {
     setRow('Notifications', 'When a run finishes or needs you.', sw(set.run.notify, (v) => save({ run: { notify: v } }), 'Notifications'))));
 
   wrap.append(group('How it runs',
-    setRow('Skip pages already on Google', 'Queued pages Google already has don\'t use a request. Pages you add yourself or give priority are requested anyway.', sw(set.run.skipIndexed, (v) => save({ run: { skipIndexed: v } }), 'Skip pages already on Google')),
+    setRow('Skip pages already on Google', 'Queued pages Google already has don\'t use a request. Pages you add yourself, set to high priority or send first are requested anyway.', sw(set.run.skipIndexed, (v) => save({ run: { skipIndexed: v } }), 'Skip pages already on Google')),
     setRow('Skip redirects and duplicates', null, sw(set.run.skipRedirects, (v) => save({ run: { skipRedirects: v } }), 'Skip redirects and duplicates')),
     setRow('Check the sitemap before each run', null, sw(set.run.refreshSitemaps, (v) => save({ run: { refreshSitemaps: v } }), 'Check the sitemap before each run')),
     setRow('Work in', null, sel(set.run.mode, [['tab', 'A background tab'], ['window', 'A minimized window']], (v) => save({ run: { mode: v } }))),

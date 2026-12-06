@@ -204,7 +204,9 @@ test('requestsAnyway: only pages the user chose skip the already-on-Google check
   assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'sitemap' })), false);
   assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'library' })), false);
   assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'manual' })), true);
-  assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'sitemap', priority: 'high' })), true);
+  assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'sitemap', priority: 'high' })), false); // path rule
+  assert.equal(requestsAnyway({ ...newItem('https://a.com/x', { source: 'sitemap', priority: 'high' }), userPriority: true }), true);
+  assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'library', priority: 'high' })), true); // only set by hand
   assert.equal(requestsAnyway(newItem('https://a.com/x', { source: 'sitemap', pinned: true })), true);
   assert.equal(requestsAnyway({ ...newItem('https://a.com/x', { source: 'sitemap' }), forceRequest: true }), true);
 });

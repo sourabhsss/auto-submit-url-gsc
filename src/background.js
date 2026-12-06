@@ -258,7 +258,7 @@ async function inspectAndRequest(tabId, p) {
     const would = onGoogle && p.skipIndexed
       ? 'skip it (already on Google; no quota used)'
       : !s.requestButton.present ? 'stop: no Request indexing button found'
-      : onGoogle ? 'request indexing again (already on Google, but you added it or gave it priority)' : 'request indexing';
+      : onGoogle ? 'request indexing again (already on Google, but you added it or gave it priority yourself)' : 'request indexing';
     return {
       kind: 'dry_run',
       message: `Dry run: a real run would ${would}`,
