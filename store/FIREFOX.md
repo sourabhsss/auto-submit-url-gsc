@@ -1,7 +1,7 @@
 # Firefox Add-ons submission: SubmitURL 1.0.1
 
 Everything to paste into the Add-on Developer Hub (https://addons.mozilla.org/developers/).
-Upload: `store/submiturl-1.0.1-firefox.zip` (rebuild: `node scripts/build.mjs`).
+Upload: `store/submiturl-1.0.3-firefox.zip` (rebuild: `node scripts/build.mjs`).
 
 ## Upload step
 
